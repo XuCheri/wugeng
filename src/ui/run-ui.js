@@ -1,7 +1,7 @@
 // 局内覆盖层：暂停按钮、奇遇交互印、三选一（常规签/守夜命签 + 留签/弃签 + 已携6+6缩略栏 + 查看行囊检视抽屉）、
 // 供盒敕封开光、街角奇遇、暂停行囊（羁绊/命签）、复活、鸡鸣通关。
 // 所有对 run 的改动都通过 sim 函数完成，然后由这里决定 resume 还是弹下一个界面。
-import { h, clear, scroll, sealButton, adButton, veil, toast, cnNum } from './dom.js';
+import { h, clear, scroll, sealButton, adButton, veil, toast, cnNum, formatBig } from './dom.js';
 import {
   describeChoice, weaponName, relicName, pairOf, weaponPairRelic, relicTotalDesc,
   weaponTags, relicTags, schoolName, SCHOOL_TAG_IDS, blessingInfo,
@@ -12,8 +12,8 @@ import { icon } from './icons.js';
 import { settingsBody } from './settings.js';
 import { confirmDialog } from './dialogs.js';
 import { canShowRerollAd, canShowReviveAd } from '../ads/ad-policy.js';
-import { MAX_WEAPONS, MAX_RELICS, MAX_WEAPON_LEVEL, PLAYER_BASE, RELIC_CAPSTONES } from '../sim/balance.js';
-import { FUSIONS } from '../sim/fusions.js';
+import { MAX_WEAPONS, MAX_RELICS, MAX_WEAPON_LEVEL, PLAYER_BASE, RELIC_CAPSTONES, comboTierFor } from '../sim/balance.js';
+import { FUSIONS, FUSION_IDS } from '../sim/fusions.js';
 import { BOSS_NAMES, BOSS_EPITHETS } from '../render/fx.js';
 
 const KIND_GLYPH = { coin: '钱', bun: '包', overflow: '溢' };
@@ -24,6 +24,27 @@ function schoolPills(tags) {
   return tags.map((t) => h('span', { class: `school-pill school-pill--${t}` }, schoolName(t)));
 }
 
+function findFusionProspect(r, weaponId) {
+  if (!r || !weaponId || !Array.isArray(r.weapons)) return null;
+  for (const fid of FUSION_IDS) {
+    const f = FUSIONS[fid];
+    if (f.primaryId !== weaponId && f.secondaryId !== weaponId) continue;
+    const partnerId = f.primaryId === weaponId ? f.secondaryId : f.primaryId;
+    const partner = r.weapons.find((w) => w.id === partnerId && !w.fusionId);
+    if (!partner) continue;
+    const self = r.weapons.find((w) => w.id === weaponId && !w.fusionId);
+    return {
+      fusion: f,
+      partnerId,
+      partnerName: weaponName(partnerId, !!partner.evolved),
+      partnerEvolved: !!partner.evolved,
+      selfOwned: !!self,
+      selfEvolved: !!self?.evolved,
+    };
+  }
+  return null;
+}
+
 function computeCardHint(r, c, d) {
   if (!r || !c) return '';
   if (d.kind === 'blessing') return d.evolveHint || '不占兵刃法器栏位';
@@ -31,12 +52,17 @@ function computeCardHint(r, c, d) {
     const cap = RELIC_CAPSTONES[c.id];
     return `五阶觉醒【${cap.name}】· ${cap.desc}`;
   }
+  const fp = c.kind === 'weapon' ? findFusionProspect(r, c.id) : null;
   if (d.evolvable) {
     const targetName = weaponName(d.evolveTargetId || c.id, true);
+    if (fp) return `可开光「${targetName}」· 再与「${fp.partnerName}」合契「${fp.fusion.name}」`;
     return `可开光 · 供盒敕封「${targetName}」`;
   }
   const counts = r.synergies?.counts || {};
   if (c.kind === 'weapon') {
+    if (fp) {
+      return `可合契 · 与「${fp.partnerName}」双开光成「${fp.fusion.name}」（腾1槽）`;
+    }
     const pair = weaponPairRelic(c.id);
     const hasPair = pair && (r.relics || []).some((x) => x.id === pair);
     const tags = d.tags || weaponTags(c.id);
@@ -588,13 +614,16 @@ export function createRunUI(root, deps) {
               ? h('i', { class: 'stamp qian__new' }, '新')
               : null;
 
+        const fusionProspect = !isBlessing && c.kind === 'weapon' ? findFusionProspect(rr, c.id) : null;
         const leftTag = isLocked
           ? h('i', { class: 'qian__evo is-lock-tag' }, '已留')
           : c.capstone
             ? h('i', { class: 'qian__evo' }, '五阶觉醒')
             : d.evolvable
               ? h('i', { class: 'qian__evo' }, '可开光')
-              : null;
+              : fusionProspect
+                ? h('i', { class: 'qian__evo is-fusion-tag' }, '可合契')
+                : null;
 
         const cardIcon = isBlessing
           ? icon('blessing', d.id, 40, isCursed ? '凶' : '吉', { tone: isCursed ? 'cursed' : 'auspicious' })
@@ -603,7 +632,7 @@ export function createRunUI(root, deps) {
         const card = h('div', {
           role: 'button',
           tabindex: '0',
-          class: `${cardCls}${c.capstone ? ' is-evo' : ''}${isReroll ? ' is-redealt' : ''}`,
+          class: `${cardCls}${c.capstone ? ' is-evo' : ''}${fusionProspect && !d.evolvable ? ' is-fusion-hint' : ''}${isReroll ? ' is-redealt' : ''}`,
           style: { '--qian-i': String(i), '--qian-tilt': `${(i - 1) * 2.2}deg` },
           dataset: cardDataset,
           'aria-label': `${d.name}${d.level ? ' ' + d.level + '级' : ''}：${d.desc}`,
@@ -620,7 +649,7 @@ export function createRunUI(root, deps) {
         h('span', { class: `qian__name${(d.name || '').length >= 5 ? ' is-long' : ''}` }, d.name),
         h('span', { class: 'qian__meta' }, lvBadge, schoolPills(d.tags)),
         h('span', { class: 'qian__desc' }, d.desc),
-        hint ? h('span', { class: `qian__hint${d.evolvable || c.capstone ? ' is-ready' : ''}` }, hint) : null,
+        hint ? h('span', { class: `qian__hint${d.evolvable || c.capstone || fusionProspect ? ' is-ready' : ''}` }, hint) : null,
         actsEl,
         rightStamp,
         leftTag);
@@ -957,6 +986,13 @@ export function createRunUI(root, deps) {
     const weapons = r.weapons || [];
     const relics = r.relics || [];
 
+    const dmgByW = r.stats?.damageByWeapon || {};
+    let totalWpnDmg = 0;
+    for (const v of Object.values(dmgByW)) {
+      if (Number.isFinite(v) && v > 0) totalWpnDmg += v;
+    }
+    const elapsedSec = Math.max(1, Number.isFinite(r.time) ? r.time : 1);
+
     const wGrid = h('div', { class: 'pause-slots' });
     for (let i = 0; i < MAX_WEAPONS; i++) {
       const w = weapons[i];
@@ -975,7 +1011,17 @@ export function createRunUI(root, deps) {
       else if (recipe) hint = `条件已备（${RECIPE_SHORT[recipe.recipe] || '共鸣'}）· 伍级开光`;
       else if (pair) hint = `配「${relicName(pair)}」或三件同门开光`;
 
-      wGrid.appendChild(h('div', { class: `pause-slot${w.evolved ? ' is-evo' : ''}` },
+      const wDmg = Math.round(dmgByW[w.id] || 0);
+      const wShare = totalWpnDmg > 0 && wDmg > 0 ? Math.min(100, Math.max(1, Math.round((wDmg / totalWpnDmg) * 100))) : 0;
+      const wDps = wDmg > 0 ? Math.round(wDmg / elapsedSec) : 0;
+      const dpsRow = wDmg > 0
+        ? h('div', { class: 'pause-slot__dps' },
+          h('div', { class: 'pause-slot__bar', 'aria-hidden': 'true' },
+            h('i', { class: 'pause-slot__bar-fill', style: { width: `${wShare}%` } })),
+          h('span', { class: 'pause-slot__dps-txt' }, `伤 ${formatBig(wDmg)} · ${wShare}% · ${formatBig(wDps)}/秒`))
+        : null;
+
+      wGrid.appendChild(h('div', { class: `pause-slot${w.fusionId ? ' is-evo is-fusion' : w.evolved ? ' is-evo' : ''}` },
         h('div', { class: 'pause-slot__ico' }, icon(w.evolved ? 'evo' : 'weapon', w.id, 36, wTitle[0])),
         h('div', { class: 'pause-slot__info' },
           h('p', { class: 'pause-slot__head' },
@@ -986,7 +1032,8 @@ export function createRunUI(root, deps) {
               : w.evolved
                 ? h('i', { class: 'stamp stamp--xs' }, '开')
                 : h('span', { class: 'pause-slot__lv' }, `${cnNum(w.level)}级`)),
-          hint ? h('p', { class: 'pause-slot__sub' }, hint) : null)));
+          hint ? h('p', { class: 'pause-slot__sub' }, hint) : null,
+          dpsRow)));
     }
 
     const rGrid = h('div', { class: 'pause-slots' });
@@ -1080,6 +1127,53 @@ export function createRunUI(root, deps) {
     ];
     if ((mods.amount || 0) > 0) statPairs.push(['额外数量', `+${mods.amount}`]);
     if ((mods.summonDmgPct || 0) > 0) statPairs.push(['召唤增伤', `+${Math.round(mods.summonDmgPct * 100)}%`]);
+    const curCombo = Math.floor(r.stats?.combo || 0);
+    const curCt = comboTierFor(curCombo);
+    if (curCombo > 0) statPairs.push(['当前连斩', curCt.tier > 0 ? `${curCombo} · ${curCt.name}` : String(curCombo)]);
+    const dashCnt = r.stats?.dashes || 0;
+    const grazeCnt = r.stats?.grazes || 0;
+    if (dashCnt > 0 || grazeCnt > 0) statPairs.push(['踏罡 / 破煞', `${dashCnt} / ${grazeCnt}`]);
+
+    // 阴阳合契谱（6 式双开光二合一腾槽实时进度）
+    const fusionItems = FUSION_IDS.map((fid) => {
+      const f = FUSIONS[fid];
+      const fusedW = weapons.find((w) => w.fusionId === fid);
+      const wA = weapons.find((w) => w.id === f.primaryId && !w.fusionId);
+      const wB = weapons.find((w) => w.id === f.secondaryId && !w.fusionId);
+      let rank = 0;
+      let statusTxt = '未启';
+      let stateCls = '';
+      if (fusedW) {
+        rank = 4;
+        statusTxt = '已合契';
+        stateCls = 'is-fused';
+      } else if (wA?.evolved && wB?.evolved) {
+        rank = 3;
+        statusTxt = '拾供盒即合';
+        stateCls = 'is-ready';
+      } else if (wA && wB) {
+        rank = 2;
+        statusTxt = '双兵已齐';
+        stateCls = 'is-near';
+      } else if (wA || wB) {
+        rank = 1;
+        statusTxt = '已持其一';
+        stateCls = 'is-partial';
+      }
+      return { f, wA, wB, rank, statusTxt, stateCls };
+    }).sort((a, b) => b.rank - a.rank);
+    const fusionsBox = h('div', { class: 'pause-fusions', 'aria-label': '阴阳合契谱' },
+      fusionItems.map(({ f, wA, wB, statusTxt, stateCls }) => h('div', {
+        class: `fusion-chip ${stateCls}`.trim(),
+        dataset: { fusionId: f.id },
+      },
+      h('div', { class: 'fusion-chip__head' },
+        h('b', {}, f.name),
+        h('span', { class: 'fusion-chip__st' }, statusTxt)),
+      h('p', { class: 'fusion-chip__pair' },
+        h('span', { class: wA?.evolved ? 'is-evo' : wA ? 'is-owned' : '' }, weaponName(f.primaryId, !!wA?.evolved)),
+        ' + ',
+        h('span', { class: wB?.evolved ? 'is-evo' : wB ? 'is-owned' : '' }, weaponName(f.secondaryId, !!wB?.evolved))))));
 
     const statGrid = h('dl', { class: 'pause-stats' },
       statPairs.map(([k, v]) => h('div', { class: 'pause-stat' }, h('dt', {}, k), h('dd', {}, v))));
@@ -1093,6 +1187,8 @@ export function createRunUI(root, deps) {
       wGrid,
       h('p', { class: 'pause-sec' }, `法器（${relics.length}/${MAX_RELICS}）`),
       rGrid,
+      h('p', { class: 'pause-sec' }, '阴阳合契谱（双开光二合一腾槽）'),
+      fusionsBox,
       h('p', { class: 'pause-sec' }, '四门流派羁绊'),
       synergiesBox,
       h('p', { class: 'pause-sec' }, `守夜命签（${blessingEntries.length}）`),
@@ -1198,7 +1294,7 @@ export function createRunUI(root, deps) {
   function showFirstRunHint() {
     hintEl?.remove();
     hintEl = h('div', { class: 'run-hint', 'aria-live': 'polite' },
-      h('p', {}, '按住拖动走位 · 快速甩指踏罡瞬闪'),
+      h('p', {}, '按住拖动走位 · 点按「步」印或甩指踏罡瞬闪'),
       h('p', {}, '器物自会出手，吃魂火升级'),
       h('p', {}, '攒满气，点右下角敲更锣'));
     root.appendChild(hintEl);

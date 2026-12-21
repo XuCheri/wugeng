@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { heroInfo, weaponName, relicName, nightLabel, watchName, ACHIEVEMENT_NAMES } from './copy.js';
 import { canShowResultDouble } from '../ads/ad-policy.js';
 import { MAPS } from '../sim/maps.js';
+import { WEAPONS, comboTierFor } from '../sim/balance.js';
 
 /**
  * opts: { summary, recorded: { coins, unlocks, achievements }, nextGoal?, getNextGoal?(),
@@ -42,49 +43,96 @@ export function renderResult(root, opts) {
     row(isCoop ? '扶起同袍' : '等级', isCoop ? `${s.revivesDone || 0} 回` : String(s.level ?? '—')));
   applyStagger(rows, '.result-row', 4);
 
-  // 本局亮点：头功兵刃（伤害占比条）+ 最长连斩
+  // 本局亮点：头功兵刃（伤害占比条）+ 最长连斩称号 + 踏罡/破煞/合契微操亮点
   const topW = s.topWeapon && s.topWeapon.id
     ? s.topWeapon
     : weapons[0]?.id
       ? { id: weapons[0].id, damage: 0, share: 0 }
       : null;
   const maxCombo = Number.isFinite(s.maxCombo) && s.maxCombo > 0 ? Math.floor(s.maxCombo) : 0;
+  const maxComboTier = comboTierFor(maxCombo);
+  const microParts = [];
+  if (s.dashes > 0) microParts.push(`踏罡 ${formatBig(s.dashes)}`);
+  if (s.grazes > 0) microParts.push(`破煞 ${formatBig(s.grazes)}`);
+  if (s.fusionsCount > 0) microParts.push(`合契 ${s.fusionsCount}`);
   let highlightBox = null;
   if (topW) {
     const ownedTop = weapons.find((w) => w.id === topW.id);
     const isEvo = !!ownedTop?.evolved;
-    const wName = weaponName(topW.id, isEvo);
+    const isFused = !!ownedTop?.fusionId;
+    const wName = ownedTop?.fusionName || weaponName(topW.id, isEvo);
     const share = Math.max(0, Math.min(100, Math.round(topW.share || 0)));
     highlightBox = h('div', { class: 'result-highlight', 'aria-label': '本局亮点' },
-      h('div', { class: `result-highlight__icon${isEvo ? ' is-evolved' : ''}` },
+      h('div', { class: `result-highlight__icon${isFused ? ' is-evolved is-fusion' : isEvo ? ' is-evolved' : ''}` },
         icon(isEvo ? 'evo' : 'weapon', topW.id, 34, wName[0] || '器')),
       h('div', { class: 'result-highlight__info' },
         h('div', { class: 'result-highlight__head' },
-          h('span', { class: 'result-highlight__tag' }, '头功兵刃'),
+          h('span', { class: 'result-highlight__tag' }, isFused ? '宗师头功' : '头功兵刃'),
           h('b', { class: 'result-highlight__name' }, wName),
           maxCombo >= 2
-            ? h('span', { class: 'result-highlight__combo' }, `最长连斩 ${formatBig(maxCombo)}`)
+            ? h('span', { class: 'result-highlight__combo' },
+              maxComboTier.tier >= 1
+                ? `最长连斩 ${formatBig(maxCombo)} · ${maxComboTier.name}`
+                : `最长连斩 ${formatBig(maxCombo)}`)
             : null),
         h('div', { class: 'result-bar', 'aria-hidden': 'true' },
           h('i', { class: 'result-bar__fill', style: { width: `${share}%` } })),
         h('p', { class: 'result-highlight__meta' },
-          `总伤 ${formatBig(topW.damage || 0)} · 占比 ${share}%`)));
+          `总伤 ${formatBig(topW.damage || 0)} · 占比 ${share}%${microParts.length ? ` · ${microParts.join(' · ')}` : ''}`)));
   }
 
-  // 随身行囊：最终构筑一览（6 兵刃 + 6 法器图标）
+  // 诸器战绩谱：全兵刃伤害占比与秒伤分布（Steam 类幸存者复盘核心）
+  let breakdownBox = null;
+  const dbw = s.damageByWeapon && typeof s.damageByWeapon === 'object' ? s.damageByWeapon : null;
+  if (dbw) {
+    const entries = Object.entries(dbw)
+      .filter(([wid, v]) => Object.hasOwn(WEAPONS, wid) && Number.isFinite(v) && v > 0)
+      .sort((a, b) => b[1] - a[1]);
+    if (entries.length >= 2) {
+      const totalDmg = entries.reduce((acc, [, v]) => acc + v, 0);
+      const sec = Math.max(1, Number.isFinite(s.timeSec) ? s.timeSec : 1);
+      breakdownBox = h('div', { class: 'result-breakdown', 'aria-label': '诸器战绩谱' },
+        h('div', { class: 'result-breakdown__head' },
+          h('span', {}, '诸器战绩谱'),
+          h('em', {}, `均秒伤 ${formatBig(Math.round(totalDmg / sec))}`)),
+        h('div', { class: 'result-breakdown__list' },
+          entries.slice(0, 6).map(([wid, dmg]) => {
+            const owned = weapons.find((w) => w.id === wid);
+            const isEvo = !!owned?.evolved;
+            const isFused = !!owned?.fusionId;
+            const nm = owned?.fusionName || weaponName(wid, isEvo);
+            const pct = totalDmg > 0 ? Math.min(100, Math.max(1, Math.round((dmg / totalDmg) * 100))) : 0;
+            const dps = Math.round(dmg / sec);
+            return h('div', { class: `result-breakdown__row${isFused ? ' is-fusion' : isEvo ? ' is-evo' : ''}` },
+              h('span', { class: 'result-breakdown__ico' }, icon(isEvo ? 'evo' : 'weapon', wid, 20, nm[0] || '器')),
+              h('div', { class: 'result-breakdown__body' },
+                h('div', { class: 'result-breakdown__line' },
+                  h('b', {}, nm),
+                  h('span', { class: 'result-breakdown__vals' }, `${formatBig(dmg)} · ${pct}% · ${formatBig(dps)}/秒`)),
+                h('div', { class: 'result-breakdown__bar', 'aria-hidden': 'true' },
+                  h('i', { class: 'result-breakdown__fill', style: { width: `${pct}%` } }))));
+          })));
+    }
+  }
+
+  // 随身行囊：最终构筑一览（6 兵刃 + 6 法器图标，含宗师合契专属「合」标）
   const evolvedWeapons = weapons.filter((w) => w.evolved);
+  const fusedWeapons = weapons.filter((w) => w.fusionId);
   let loadoutBox = null;
   if (weapons.length || relics.length) {
     const items = [
       ...weapons.slice(0, 6).map((w) => {
-        const name = weaponName(w.id, !!w.evolved);
+        const name = w.fusionName || weaponName(w.id, !!w.evolved);
+        const isFused = !!w.fusionId;
+        const lvTxt = isFused ? '合' : w.evolved ? '满' : String(w.level || 1);
+        const stateTxt = isFused ? '宗师合契' : w.evolved ? '已开光' : `${w.level || 1}阶`;
         return h('div', {
-          class: `result-loadout__item${w.evolved ? ' is-evolved' : ''}`,
-          title: `${name} · ${w.evolved ? '已开光' : `${w.level || 1}阶`}`,
-          'aria-label': `${name} ${w.evolved ? '已开光' : `${w.level || 1}阶`}`,
+          class: `result-loadout__item${isFused ? ' is-evolved is-fusion' : w.evolved ? ' is-evolved' : ''}`,
+          title: `${name} · ${stateTxt}`,
+          'aria-label': `${name} ${stateTxt}`,
         },
         icon(w.evolved ? 'evo' : 'weapon', w.id, 28, name[0] || '器'),
-        h('em', { class: 'result-loadout__lv' }, w.evolved ? '满' : String(w.level || 1)));
+        h('em', { class: 'result-loadout__lv' }, lvTxt));
       }),
       ...relics.slice(0, 6).map((r) => {
         const name = relicName(r.id);
@@ -100,9 +148,11 @@ export function renderResult(root, opts) {
     loadoutBox = h('div', { class: 'result-loadout', 'aria-label': '随身行囊' },
       h('div', { class: 'result-loadout__head' },
         h('span', {}, '随身行囊'),
-        h('em', {}, evolvedWeapons.length
-          ? `开光 ${evolvedWeapons.length} 件`
-          : `${weapons.length} 兵刃 · ${relics.length} 法器`)),
+        h('em', {}, fusedWeapons.length
+          ? `合契 ${fusedWeapons.length} · 开光 ${evolvedWeapons.length}`
+          : evolvedWeapons.length
+            ? `开光 ${evolvedWeapons.length} 件`
+            : `${weapons.length} 兵刃 · ${relics.length} 法器`)),
       h('div', { class: 'result-loadout__grid' }, items));
   }
 
@@ -210,7 +260,7 @@ export function renderResult(root, opts) {
     scroll({
       title, sub,
       cls: 'scroll--result',
-      body: [scoreBox, coinBox, rows, highlightBox, loadoutBox, squadBox, unlocks.length ? unlockBox : null, nextGoalHost],
+      body: [scoreBox, coinBox, rows, highlightBox, breakdownBox, loadoutBox, squadBox, unlocks.length ? unlockBox : null, nextGoalHost],
       footer: [actions],
     }));
   root.appendChild(el);

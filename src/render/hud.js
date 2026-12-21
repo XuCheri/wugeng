@@ -4,7 +4,7 @@ import { makeCanvas, makeRng, brushStroke, roughRectPath, arcPoints, withMisreg,
 import { drawSeal, drawStamp, measureSeal } from './glyphs.js';
 import { drawIcon } from './icons.js';
 import { BOSS_NAMES } from './fx.js';
-import { MAX_WEAPONS, MAX_RELICS, MAIN_DURATION } from '../sim/balance.js';
+import { MAX_WEAPONS, MAX_RELICS, MAIN_DURATION, COMBO_CONFIG, comboTierFor } from '../sim/balance.js';
 
 const TAU = Math.PI * 2;
 const WATCH_CN = ['', '一更', '二更', '三更', '四更', '五更', '天亮'];
@@ -27,9 +27,12 @@ export function createHud() {
   let scale = 2;
   const cache = new Map();
   let ultRect = { x: 0, y: 0, w: 0, h: 0 };
+  let dashRect = { x: 0, y: 0, w: 0, h: 0 };
   let lastXpFrac = 0;
   let xpFlash = 0;
   let lastLevel = -1;
+  let lastComboTier = 0;
+  let comboPop = 0;
 
   function cached(key, w, h, fn) {
     let c = cache.get(key);
@@ -170,11 +173,30 @@ export function createHud() {
   function weaponSlotTile(w) {
     const lv = Math.max(1, Math.min(5, w.level || 1));
     const evo = !!w.evolved;
+    const fus = !!w.fusionId;
     const sig = !!w.signature;
-    return cached(`hudw|${w.id}|${lv}|${evo ? 1 : 0}|${sig ? 1 : 0}`, 18, 18, (g) => {
+    return cached(`hudw|${w.id}|${lv}|${evo ? 1 : 0}|${fus ? 1 : 0}|${sig ? 1 : 0}`, 18, 18, (g) => {
       g.fillStyle = PAPER;
       g.fillRect(1, 1, 16, 16);
-      if (evo) {
+      if (fus) {
+        g.fillStyle = lanternA(0.46);
+        g.fillRect(1.5, 1.5, 15, 15);
+        g.strokeStyle = VERM;
+        g.lineWidth = 1.6;
+        g.strokeRect(1.2, 1.2, 15.6, 15.6);
+        g.strokeStyle = LANTERN;
+        g.lineWidth = 0.9;
+        g.strokeRect(2.5, 2.5, 13, 13);
+        g.fillStyle = LANTERN;
+        g.beginPath();
+        g.moveTo(11, 1);
+        g.lineTo(17, 1);
+        g.lineTo(17, 7);
+        g.closePath();
+        g.fill();
+        g.fillStyle = VERM;
+        g.fillRect(13.5, 2.2, 2.2, 2.2);
+      } else if (evo) {
         g.fillStyle = lanternA(0.34);
         g.fillRect(1.8, 1.8, 14.4, 14.4);
         g.strokeStyle = VERM;
@@ -197,7 +219,7 @@ export function createHud() {
         g.fillRect(1.8, 1.8, 2.6, 2.6);
       }
       drawIcon(g, evo ? 'evo' : 'weapon', w.id, 9, 7.9, 12.2);
-      const dotCol = evo ? VERM : INK;
+      const dotCol = fus ? VERM_DARK : evo ? VERM : INK;
       for (let i = 0; i < 5; i++) {
         g.fillStyle = i < lv ? dotCol : inkA(0.2);
         g.fillRect(2.4 + i * 2.7, 14.4, 1.9, 1.5);
@@ -359,6 +381,9 @@ export function createHud() {
     getUltButtonRect() {
       return { ...ultRect };
     },
+    getDashButtonRect() {
+      return { ...dashRect };
+    },
 
     draw(ctx, run, W, H, t, settings = {}) {
       const st = settings.safeTop || 0;
@@ -494,7 +519,7 @@ export function createHud() {
         ctx.textAlign = 'left';
         ctx.fillText(name, bx + 10, by + 21);
         const phase = run.boss.phase || 1;
-          if (run.boss.type === 'youshen') {
+          if (run.boss.type === 'youshen' || run.boss.type === 'hebo_wedding') {
             for (let i = 1; i <= 3; i++) {
               ctx.fillStyle = i <= phase ? INK : inkA(0.25);
               ctx.fillRect(bx + bw - 10 - (3 - i) * 7, by + 30, 4, 4);
@@ -552,6 +577,49 @@ export function createHud() {
           }
           ctx.restore();
         }
+
+      /* ---------- 右侧：连斩破煞朱印计（≥10 斩浮现，零遮挡顶栏与 Boss 横幅） ---------- */
+      const comboNow = Math.max(0, Math.floor(run.stats?.combo || 0));
+      const comboInfo = comboTierFor(comboNow);
+      if (comboInfo.tier > lastComboTier) comboPop = 0.28;
+      lastComboTier = comboInfo.tier;
+      if (comboPop > 0) comboPop = Math.max(0, comboPop - 1 / 60);
+      if (comboNow >= 10 || comboInfo.tier >= 1) {
+        const tier = comboInfo.tier;
+        const hasEvent = Boolean(run.watchEvent || run.watchEventResult);
+        const cyTop = ty + th + (run.boss ? 58 : 14) + (hasEvent ? 42 : 0);
+        const boxW = tier >= 5 ? 88 : 74;
+        const boxH = tier >= 1 ? 40 : 28;
+        const boxX = W - 12 - boxW;
+        const popScale = comboPop > 0 ? 1 + 0.16 * (comboPop / 0.28) : 1;
+        ctx.save();
+        ctx.translate(boxX + boxW / 2, cyTop + boxH / 2);
+        ctx.scale(popScale, popScale);
+        ctx.translate(-boxW / 2, -boxH / 2);
+        ctx.fillStyle = tier >= 4 ? VERM : PAPER;
+        ctx.fillRect(0, 0, boxW, boxH);
+        ctx.strokeStyle = tier >= 4 ? LANTERN : tier >= 1 ? VERM : INK;
+        ctx.lineWidth = tier >= 1 ? 1.6 : 1.1;
+        ctx.strokeRect(0.5, 0.5, boxW - 1, boxH - 1);
+        drawSeal(ctx, String(comboNow), 8, 12, 13, tier >= 4 ? PAPER : VERM, 'left');
+        ctx.font = `10px ${FONT_CN}`;
+        ctx.fillStyle = tier >= 4 ? LANTERN : INK;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('连斩', boxW - 6, 12.5);
+        if (tier >= 1) {
+          ctx.font = `10.5px ${FONT_CN}`;
+          ctx.fillStyle = tier >= 4 ? PAPER : VERM_DARK;
+          ctx.textAlign = 'center';
+          ctx.fillText(comboInfo.name, boxW / 2, 26.5);
+        }
+        const cFrac = Math.max(0, Math.min(1, (run.stats?.comboT || 0) / (COMBO_CONFIG.duration || 2.6)));
+        ctx.fillStyle = tier >= 4 ? inkA(0.35) : PAPER_SHADE;
+        ctx.fillRect(4, boxH - 5, boxW - 8, 3);
+        ctx.fillStyle = tier >= 4 ? LANTERN : VERM;
+        ctx.fillRect(4, boxH - 5, Math.round((boxW - 8) * cFrac), 3);
+        ctx.restore();
+      }
 
       /* ---------- 左下：朱印血量 ---------- */
       const hs = 58;
@@ -654,6 +722,55 @@ export function createHud() {
         ctx.arc(gx + r * 0.55, gy - r * 0.35, 4.5, 0, TAU);
         ctx.fill();
       }
+
+      /* ---------- 右下内侧：踏罡步触控圆印（含冷却弧与就绪金环，可与左手摇杆并行点按） ---------- */
+      const dr = 21;
+      const dx = gx - r - dr - 12;
+      const dy = gy + 11;
+      dashRect = { x: dx - dr - 6, y: dy - dr - 6, w: dr * 2 + 12, h: dr * 2 + 12 };
+      const dashCd = Math.max(0, p.dashCd || 0);
+      const dashMax = Math.max(0.1, p.dashMaxCd || 3.4);
+      const dashReady = dashCd <= 0.01 && !p.downed;
+      const dashFrac = dashReady ? 1 : Math.max(0, Math.min(1, 1 - dashCd / dashMax));
+      ctx.save();
+      ctx.translate(dx, dy);
+      if (p.dashT > 0) ctx.scale(0.92, 0.92);
+      if (dashReady) {
+        const dp = 0.5 + 0.5 * Math.sin(t * 4.5);
+        ctx.strokeStyle = lanternA(0.35 + dp * 0.3);
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, dr + 2.5, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = dashReady ? PAPER : PAPER_SHADE;
+      ctx.beginPath();
+      ctx.arc(0, 0, dr, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = dashReady ? INK : inkA(0.42);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, dr, 0, TAU);
+      ctx.stroke();
+      if (!dashReady) {
+        ctx.strokeStyle = VERM;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, dr - 2.5, -Math.PI / 2, -Math.PI / 2 + TAU * dashFrac);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = VERM;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, dr - 3.5, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.font = `14px ${FONT_CN}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = dashReady ? VERM : inkA(0.55);
+      ctx.fillText('步', 0, 0.5);
+      ctx.restore();
     },
   };
 }

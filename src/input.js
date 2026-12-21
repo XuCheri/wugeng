@@ -17,7 +17,7 @@ function eventTimeMs(e) {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
-export function createInput(target, { getUltRect = () => null } = {}) {
+export function createInput(target, { getUltRect = () => null, getDashRect = () => null } = {}) {
   const state = {
     moveX: 0, moveY: 0, ultimate: false,
     // 供渲染层画摇杆用：ox/oy 在整次按住期间固定在落指处，不追着手指跑
@@ -67,6 +67,12 @@ export function createInput(target, { getUltRect = () => null } = {}) {
   function onDown(e) {
     if (inRect(getUltRect(), e.clientX, e.clientY)) {
       ultQueued = true;
+      e.preventDefault?.();
+      return;
+    }
+    if (inRect(getDashRect(), e.clientX, e.clientY)) {
+      dashQueued = true;
+      lastDashGestureMs = eventTimeMs(e);
       e.preventDefault?.();
       return;
     }

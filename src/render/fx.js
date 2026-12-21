@@ -319,6 +319,16 @@ export function createFx(opts = {}) {
           }
           this.addHitstop(0.025);
           break;
+        case 'comboTierUp':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
+            drops(e.x, e.y - 10, low ? 4 : 9, 155, 'verm');
+            drops(e.x, e.y - 10, low ? 2 : 5, 130, 'lantern');
+            slashSpark(e.x, e.y - 6, true, 'default');
+          }
+          this.addShake((e.tier || 1) >= 4 ? 0.26 : 0.16);
+          if ((e.tier || 1) >= 3) this.addHitstop(0.03);
+          screen.push({ k: 'bloom', t: 0, life: 0.48, color: (e.tier || 1) >= 4 ? 'lantern' : 'verm', strength: 0.22 });
+          break;
         case 'fusion':
           this.setSlowMo(0.65, 0.35);
           this.addShake(0.55);

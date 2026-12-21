@@ -3,7 +3,7 @@
 
 import {
   PLAYER_BASE, DAMAGE, ULT, PICKUPS, ENEMIES, ENEMY_AI, BOSS_AI, ELITE, ELITE_AFFIXES, WEAPONS, RELICS,
-  enemyDmgScale, designMinutes,
+  COMBO_CONFIG, comboTierFor, enemyDmgScale, designMinutes,
 } from './balance.js';
 import { fsin, fcos } from '../core/math.js';
 import { dropXp, dropPickup } from './pickups.js';
@@ -382,8 +382,36 @@ export function killEnemy(run, e, opts) {
   st.kills++;
   st.killsByType[e.type] = (st.killsByType[e.type] || 0) + 1;
   st.combo = (st.combo || 0) + 1;
-  st.comboT = 2.6;
+  st.comboT = Math.max(st.comboT || 0, COMBO_CONFIG.duration);
   if (st.combo > (st.maxCombo || 0)) st.maxCombo = st.combo;
+  const prevComboTier = st.comboTier || 0;
+  const curComboTierObj = comboTierFor(st.combo);
+  if (curComboTierObj.tier !== prevComboTier) {
+    st.comboTier = curComboTierObj.tier;
+    recomputeMods(run, { emit: false });
+    if (curComboTierObj.tier > prevComboTier && run.player && !run.player.downed && run.player.hp > 0) {
+      if (Array.isArray(run._scheduled)) {
+        run._scheduled.push({
+          delay: 0,
+          type: 'comboBurst',
+          x: run.player.x,
+          y: run.player.y,
+          radius: COMBO_CONFIG.burstRadius * (run.mods?.areaMul || 1),
+          dmg: (COMBO_CONFIG.burstBaseDmg + (run.player.level || 1) * COMBO_CONFIG.burstPerLvDmg) * (0.7 + 0.3 * curComboTierObj.tier),
+          tier: curComboTierObj.tier,
+          ownerSlot: run.player.slot || 0,
+        });
+      }
+      run.events.push({
+        type: 'comboTierUp',
+        tier: curComboTierObj.tier,
+        name: curComboTierObj.name,
+        combo: st.combo,
+        x: run.player.x,
+        y: run.player.y,
+      });
+    }
+  }
   run.events.push({ type: 'kill', x: e.x, y: e.y, enemyType: e.type, elite: e.elite, boss: e.boss });
 
   const p = run.player;

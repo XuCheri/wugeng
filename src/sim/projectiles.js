@@ -1,7 +1,7 @@
 // 弹体更新：移动、碰撞、持续场域、视觉寿命；以及延迟动作（连环莲花爆、阴火自爆、摄魂回响、天雷轰击等）。
 
 import { clearBulletsNear, weaponClearBullets } from './bullet-clear.js';
-import { WEAPONS, FX, ULT, GRAZE } from './balance.js';
+import { WEAPONS, FX, ULT, GRAZE, COMBO_CONFIG } from './balance.js';
 import { turnToward, fsin, fcos, fatan2 } from '../core/math.js';
 import { damageEnemy, damageCircle, knockback, applySlow, applyStun, applyVuln } from './combat.js';
 import { hurtPlayer, triggerBaguaCounterIfReady } from './player.js';
@@ -296,6 +296,29 @@ export function processScheduled(run, dt) {
           life: 0.26,
         });
         break;
+
+      case 'comboBurst': {
+        weaponClearBullets(run, s.x, s.y, s.radius, COMBO_CONFIG.burstClearBullets);
+        damageCircle(run, s.x, s.y, s.radius, s.dmg, 'gong', { knock: COMBO_CONFIG.burstKnock, noCrit: true, noProc: true });
+        run.projectiles.push({
+          id: run._nextId++,
+          kind: 'gongPulse',
+          weaponId: 'gong',
+          subKind: 'comboBurst',
+          ownerSlot,
+          fixedPos: true,
+          x: s.x,
+          y: s.y,
+          r: Math.max(0, s.radius),
+          radius: 0,
+          maxRadius: s.radius,
+          angle: 0,
+          t: 0,
+          life: 0.34,
+          evolved: (s.tier || 1) >= 3,
+        });
+        break;
+      }
 
       case 'baguaCounter':
       case 'tinderRing':
@@ -599,6 +622,12 @@ export function updateProjectiles(run, dt) {
                 pl._grazeCd = GRAZE.cd;
                 const gain = Math.round(GRAZE.ultGain * (1 + (run.mods?.grazeUltPct || 0)) * (run.mods?.ultChargeMul || 1));
                 pl.ult = Math.min(pl.ultMax ?? ULT.cost, pl.ult + gain);
+                if (run.stats) {
+                  run.stats.grazes = (run.stats.grazes || 0) + 1;
+                  if (run.stats.combo > 0) {
+                    run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COMBO_CONFIG.grazeExtend);
+                  }
+                }
                 run.events.push({ type: 'graze', x: pl.x, y: pl.y, gain });
               }
               break;
@@ -610,6 +639,12 @@ export function updateProjectiles(run, dt) {
                 pl._grazeCd = GRAZE.cd;
                 const gain = Math.round(GRAZE.ultGain * (1 + (run.mods?.grazeUltPct || 0)) * (run.mods?.ultChargeMul || 1));
                 pl.ult = Math.min(pl.ultMax ?? ULT.cost, pl.ult + gain);
+                if (run.stats) {
+                  run.stats.grazes = (run.stats.grazes || 0) + 1;
+                  if (run.stats.combo > 0) {
+                    run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COMBO_CONFIG.grazeExtend);
+                  }
+                }
                 run.events.push({ type: 'graze', x: pl.x, y: pl.y, gain });
               }
             }
@@ -626,6 +661,12 @@ export function updateProjectiles(run, dt) {
               p._grazeCd = GRAZE.cd;
               const gain = Math.round(GRAZE.ultGain * (1 + (run.mods?.grazeUltPct || 0)) * (run.mods?.ultChargeMul || 1));
               p.ult = Math.min(p.ultMax ?? ULT.cost, p.ult + gain);
+              if (run.stats) {
+                run.stats.grazes = (run.stats.grazes || 0) + 1;
+                if (run.stats.combo > 0) {
+                  run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COMBO_CONFIG.grazeExtend);
+                }
+              }
               triggerBaguaCounterIfReady(run, p);
               run.events.push({ type: 'graze', x: p.x, y: p.y, gain });
             }
@@ -636,6 +677,12 @@ export function updateProjectiles(run, dt) {
               p._grazeCd = GRAZE.cd;
               const gain = Math.round(GRAZE.ultGain * (1 + (run.mods?.grazeUltPct || 0)) * (run.mods?.ultChargeMul || 1));
               p.ult = Math.min(p.ultMax ?? ULT.cost, p.ult + gain);
+              if (run.stats) {
+                run.stats.grazes = (run.stats.grazes || 0) + 1;
+                if (run.stats.combo > 0) {
+                  run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COMBO_CONFIG.grazeExtend);
+                }
+              }
               triggerBaguaCounterIfReady(run, p);
               run.events.push({ type: 'graze', x: p.x, y: p.y, gain });
             }

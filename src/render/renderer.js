@@ -190,6 +190,9 @@ export function createRenderer(canvas, opts = {}) {
   let groundMapId = 'qingshi';
   const drawList = [];
   const pmLast = new Map();
+  const dashTrail = []; // 踏罡步离身水墨残影队列（瞬闪结束后优雅淡出）
+  const grazeRings = []; // 擦弹破煞暖金弧光环
+  let lastDashTrailT = -1;
 
   const ground = createGround(1);
   const fx = createFx({ lowQuality: low });
@@ -260,7 +263,15 @@ export function createRenderer(canvas, opts = {}) {
       const e = events[i];
       if (!e || typeof e !== 'object') continue;
       if (e.type === 'hit') dmg.add(e, clock);
-      else if (e.type === 'graze') dmg.addCallout('破煞', e.x, e.y, clock);
+      else if (e.type === 'graze') {
+        dmg.addCallout('破煞', e.x, e.y, clock);
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (grazeRings.length >= 6) grazeRings.shift();
+          grazeRings.push({ x: e.x, y: e.y, t: 0, life: 0.32 });
+        }
+      } else if (e.type === 'comboTierUp' && e.name) {
+        dmg.addCallout(e.name, e.x, (e.y || 0) - 18, clock);
+      }
       fx.onEvent(e);
     }
   }
@@ -2205,7 +2216,7 @@ export function createRenderer(canvas, opts = {}) {
     }
   }
 
-  function drawEdgePointer(sx, sy, glyph, highlight, minX, maxX, minY, maxY, st, sb) {
+  function drawEdgePointer(sx, sy, glyph, highlight, minX, maxX, minY, maxY, st, sb, tone = 'verm') {
     if (sx >= 20 && sx <= W - 20 && sy >= st + 76 && sy <= H - sb - 76) return;
     const cx = W / 2;
     const cy = H / 2;
@@ -2225,12 +2236,16 @@ export function createRenderer(canvas, opts = {}) {
     const ax = Math.max(minX, Math.min(maxX, cx + ux * tEdge));
     const ay = Math.max(minY, Math.min(maxY, cy + uy * tEdge));
     const ang = Math.atan2(uy, ux);
+    const fillCol = tone === 'gold' ? LANTERN : tone === 'ink' ? INK : VERM;
+    const textCol = tone === 'gold' ? INK : PAPER;
+    const borderCol = highlight ? LANTERN : tone === 'gold' ? VERM : PAPER;
+    const pulse = highlight ? 1 + 0.07 * Math.sin(clock * 6) : 1;
 
     ctx.save();
     ctx.translate(ax, ay);
     ctx.rotate(ang);
-    ctx.fillStyle = VERM;
-    ctx.strokeStyle = PAPER;
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = borderCol;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(19, 0);
@@ -2245,41 +2260,101 @@ export function createRenderer(canvas, opts = {}) {
     const bx = ax - ux * 11;
     const by = ay - uy * 11;
     ctx.save();
-    ctx.fillStyle = VERM;
-    ctx.fillRect(bx - 11, by - 11, 22, 22);
-    ctx.strokeStyle = highlight ? LANTERN : PAPER;
-    ctx.lineWidth = 1.3;
-    ctx.strokeRect(bx - 9.5, by - 9.5, 19, 19);
+    ctx.translate(bx, by);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = fillCol;
+    ctx.fillRect(-11, -11, 22, 22);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = tone === 'gold' ? 1.6 : 1.3;
+    ctx.strokeRect(-9.5, -9.5, 19, 19);
     ctx.font = `12px ${FONT_CN}`;
-    ctx.fillStyle = PAPER;
+    ctx.fillStyle = textCol;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(glyph || '奇', bx, by + 0.5);
+    ctx.fillText(glyph || '奇', 0, 0.5);
     ctx.restore();
   }
 
-  /** 屏幕边缘奇遇方向朱砂路引标（T1-F9-05 + M2.2 异事方向标，夜色遮罩之上） */
+  /** 屏幕边缘高价值路引标（神龛 + 异事 + 供盒 + 招魂幡 + 屏外夜主/巡夜头目 + 近邻招魂铃，夜色之上） */
   function drawShrinePointers(run, ox, oy, settings) {
     const shrines = run.shrines;
     const ev = run.watchEvent;
+    const pickups = run.pickups;
+    const enemies = run.enemies;
+    const props = run.props;
+    const p = run.player;
     const hasEventTarget = ev && Number.isFinite(ev.targetX) && Number.isFinite(ev.targetY);
-    if ((!shrines || !shrines.length) && !hasEventTarget) return;
     const st = settings.safeTop || 0;
     const sb = settings.safeBottom || 0;
     const minX = 24;
     const maxX = W - 24;
     const minY = st + (run.boss ? 130 : 88);
-    const maxY = H - sb - 110;
+    const maxY = H - sb - 116;
 
+    // 1. 供盒与近邻招魂幡（优先级最高，绝不错过开光/合契与吸魂）
+    if (pickups && pickups.length) {
+      let chestDrawn = 0;
+      let bannerDrawn = 0;
+      for (let i = 0; i < pickups.length; i++) {
+        const k = pickups[i];
+        if (!k) continue;
+        if (k.kind === 'chest' && chestDrawn < 2) {
+          drawEdgePointer(k.x + ox, k.y + oy, '盒', true, minX, maxX, minY, maxY, st, sb, 'gold');
+          chestDrawn++;
+        } else if (k.kind === 'banner' && bannerDrawn < 1 && p) {
+          const d2 = (k.x - p.x) ** 2 + (k.y - p.y) ** 2;
+          if (d2 <= 850 * 850) {
+            drawEdgePointer(k.x + ox, k.y + oy, '幡', false, minX, maxX, minY, maxY, st, sb, 'gold');
+            bannerDrawn++;
+          }
+        }
+      }
+    }
+
+    // 2. 屏外夜主 / 巡夜头目方位标
+    if (enemies && enemies.length) {
+      let bossDrawn = 0;
+      for (let i = 0; i < enemies.length && bossDrawn < 2; i++) {
+        const e = enemies[i];
+        if (!e || e.dead) continue;
+        if (e.boss) {
+          drawEdgePointer(e.x + ox, e.y + oy, '主', true, minX, maxX, minY, maxY, st, sb, 'verm');
+          bossDrawn++;
+        } else if (e.warder) {
+          drawEdgePointer(e.x + ox, e.y + oy, '魁', true, minX, maxX, minY, maxY, st, sb, 'verm');
+          bossDrawn++;
+        }
+      }
+    }
+
+    // 3. 神龛与异事原有路引
     if (shrines && shrines.length) {
       for (let i = 0; i < shrines.length; i++) {
         const s = shrines[i];
         if (s.used && !s.active) continue;
-        drawEdgePointer(s.x + ox, s.y + oy, SHRINE_GLYPH[s.kind] || '奇', !!s.active, minX, maxX, minY, maxY, st, sb);
+        drawEdgePointer(s.x + ox, s.y + oy, SHRINE_GLYPH[s.kind] || '奇', !!s.active, minX, maxX, minY, maxY, st, sb, 'verm');
       }
     }
     if (hasEventTarget) {
-      drawEdgePointer(ev.targetX + ox, ev.targetY + oy, ev.stamp || '异', true, minX, maxX, minY, maxY, st, sb);
+      drawEdgePointer(ev.targetX + ox, ev.targetY + oy, ev.stamp || '异', true, minX, maxX, minY, maxY, st, sb, 'verm');
+    }
+
+    // 4. 近邻街巷招魂铃（650px 内最多提示最近 1 处）
+    if (props && props.length && p) {
+      let bestBell = null;
+      let bestD2 = 650 * 650;
+      for (let i = 0; i < props.length; i++) {
+        const pr = props[i];
+        if (!pr || pr.kind !== 'hazard_bell' || !(pr.hp > 0)) continue;
+        const d2 = (pr.x - p.x) ** 2 + (pr.y - p.y) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestBell = pr;
+        }
+      }
+      if (bestBell) {
+        drawEdgePointer(bestBell.x + ox, bestBell.y + oy, '铃', false, minX, maxX, minY, maxY, st, sb, 'ink');
+      }
     }
   }
 
@@ -2317,6 +2392,9 @@ export function createRenderer(canvas, opts = {}) {
       fx.clear();
       interp.clear();
       pmLast.clear();
+      dashTrail.length = 0;
+      grazeRings.length = 0;
+      lastDashTrailT = -1;
       cam.init = false;
       lastRunTime = -1;
     }
@@ -2542,6 +2620,76 @@ export function createRenderer(canvas, opts = {}) {
     }
     fx.drawParticles(ctx);
 
+    // 踏罡步离身残影丝带与擦弹暖金弧光环（位于守夜人身后）
+    if (!low) {
+      if (p.dashT > 0 && clock - lastDashTrailT >= 0.032) {
+        lastDashTrailT = clock;
+        if (dashTrail.length >= 6) dashTrail.shift();
+        const hid = p.heroId || run.heroId || 'zhou';
+        const sk = p.skinId || settings.cosmetics?.heroSkins?.[hid] || `${hid}_default`;
+        dashTrail.push({
+          x: pxI,
+          y: pyI,
+          heroId: hid,
+          skinId: sk,
+          flip: (p.facingX ?? 1) < 0 ? -1 : 1,
+          t: 0,
+          life: 0.24,
+        });
+      }
+      if (dashTrail.length) {
+        let tw = 0;
+        for (let i = 0; i < dashTrail.length; i++) {
+          const tr = dashTrail[i];
+          tr.t += dt;
+          if (tr.t >= tr.life) continue;
+          const fade = Math.max(0, 1 - tr.t / tr.life);
+          ctx.save();
+          ctx.strokeStyle = vermA(0.32 * fade);
+          ctx.lineWidth = 2.2 * fade;
+          ctx.beginPath();
+          ctx.ellipse(tr.x, tr.y + 6, 13 * (1 + (1 - fade) * 0.4), 7 * (1 + (1 - fade) * 0.4), 0, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+          drawHeroImage(ctx, {
+            heroId: tr.heroId,
+            skinId: tr.skinId,
+            x: tr.x,
+            y: tr.y + (p.r || 12) * 0.72,
+            logicalH: 56,
+            scale: 1,
+            flip: tr.flip,
+            lean: 0.14 * tr.flip,
+            squashX: 1.05,
+            squashY: 0.96,
+            flash: true,
+            alpha: 0.34 * fade * fade,
+          });
+          dashTrail[tw++] = tr;
+        }
+        dashTrail.length = tw;
+      }
+      if (grazeRings.length) {
+        let gw = 0;
+        for (let i = 0; i < grazeRings.length; i++) {
+          const gr = grazeRings[i];
+          gr.t += dt;
+          if (gr.t >= gr.life) continue;
+          const k = gr.t / gr.life;
+          const rNow = 16 + 34 * (1 - (1 - k) * (1 - k));
+          ctx.save();
+          ctx.strokeStyle = lanternA(0.85 * (1 - k));
+          ctx.lineWidth = 2.6 * (1 - k * 0.5);
+          ctx.beginPath();
+          ctx.arc(gr.x, gr.y - 6, rNow, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+          grazeRings[gw++] = gr;
+        }
+        grazeRings.length = gw;
+      }
+    }
+
     // 主控守夜人与协战道友置于己方神兵光效与粒子之上，混战中永远清晰可见
     for (let i = 0; i < drawList.length; i++) {
       const d = drawList[i];
@@ -2655,6 +2803,9 @@ export function createRenderer(canvas, opts = {}) {
     },
     getUltButtonRect() {
       return hud.getUltButtonRect();
+    },
+    getDashButtonRect() {
+      return hud.getDashButtonRect();
     },
     setLowQuality,
     /** 调试用 */

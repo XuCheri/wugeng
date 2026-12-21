@@ -1838,6 +1838,87 @@ p { margin: 0; }
 .result-highlight__icon.is-evolved {
   box-shadow: inset 0 0 0 1.5px var(--verm);
 }
+.result-highlight__icon.is-fusion,
+.result-loadout__item.is-fusion {
+  box-shadow: inset 0 0 0 1.8px var(--verm), 0 0 0 1px var(--lantern);
+  background: var(--lantern-14);
+}
+/* 结算 · 诸器战绩谱（全兵刃伤害与秒伤分布） */
+.result-breakdown {
+  margin-top: 8px;
+  padding: 6px 8px 7px;
+  box-shadow: inset 0 0 0 1px var(--ink-15);
+  background: var(--paper);
+}
+.result-breakdown__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-60);
+  letter-spacing: .1em;
+  margin-bottom: 5px;
+}
+.result-breakdown__head em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--verm-dark);
+}
+.result-breakdown__list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.result-breakdown__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.result-breakdown__ico {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--paper-shade);
+  box-shadow: inset 0 0 0 1px var(--ink-25);
+}
+.result-breakdown__row.is-evo .result-breakdown__ico { box-shadow: inset 0 0 0 1.2px var(--verm); }
+.result-breakdown__row.is-fusion .result-breakdown__ico { box-shadow: inset 0 0 0 1.4px var(--verm), 0 0 0 1px var(--lantern); }
+.result-breakdown__body { flex: 1; min-width: 0; }
+.result-breakdown__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.result-breakdown__line b {
+  font-weight: 400;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.result-breakdown__vals {
+  font-size: 10.5px;
+  color: var(--ink-60);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.result-breakdown__bar {
+  margin-top: 2px;
+  height: 4px;
+  background: var(--paper-shade);
+  overflow: hidden;
+}
+.result-breakdown__fill {
+  display: block;
+  height: 100%;
+  background: var(--ink-60);
+}
+.result-breakdown__row.is-evo .result-breakdown__fill { background: var(--verm); }
+.result-breakdown__row.is-fusion .result-breakdown__fill { background: var(--lantern); box-shadow: inset 0 0 0 1px var(--verm); }
 .result-highlight__info { flex: 1; min-width: 0; }
 .result-highlight__head {
   display: flex;
@@ -2106,6 +2187,46 @@ p { margin: 0; }
   box-shadow: inset 0 0 0 1px var(--ink-35);
 }
 .pause-slot.is-evo { box-shadow: inset 0 0 0 1.5px var(--verm); background-color: var(--paper); }
+.pause-slot.is-fusion { box-shadow: inset 0 0 0 1.8px var(--verm), inset 0 0 0 3px var(--lantern-28); background-color: var(--paper); }
+.pause-slot__dps { margin-top: 3px; display: flex; flex-direction: column; gap: 2px; }
+.pause-slot__bar { height: 3.5px; background: var(--paper-shade); box-shadow: inset 0 0 0 1px var(--ink-15); overflow: hidden; }
+.pause-slot__bar-fill { display: block; height: 100%; background: var(--verm); }
+.pause-slot__dps-txt { font-size: 10px; color: var(--ink-60); letter-spacing: .02em; }
+.pause-fusions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px;
+  background: var(--paper-shade) var(--grain);
+  box-shadow: inset 0 0 0 1px var(--ink-35);
+}
+.fusion-chip {
+  padding: 4px 6px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink-15);
+  opacity: .72;
+}
+.fusion-chip.is-partial { opacity: .92; box-shadow: inset 0 0 0 1px var(--ink-35); }
+.fusion-chip.is-near { opacity: 1; box-shadow: inset 0 0 0 1.2px var(--verm); background: var(--lantern-14); }
+.fusion-chip.is-ready,
+.fusion-chip.is-fused { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--verm), 0 0 0 1px var(--lantern); background: var(--lantern-14); }
+.fusion-chip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+}
+.fusion-chip__head b { font-weight: 400; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fusion-chip__st { font-size: 10px; color: var(--ink-60); white-space: nowrap; flex-shrink: 0; }
+.fusion-chip.is-near .fusion-chip__st,
+.fusion-chip.is-ready .fusion-chip__st,
+.fusion-chip.is-fused .fusion-chip__st { color: var(--verm-dark); }
+.fusion-chip__pair { margin-top: 2px; font-size: 10.5px; color: var(--ink-60); line-height: 1.25; }
+.fusion-chip__pair .is-owned { color: var(--ink); }
+.fusion-chip__pair .is-evo { color: var(--verm); }
+.qian__evo.is-fusion-tag { background: var(--lantern); color: var(--ink); border-color: var(--verm); }
+.qian.is-fusion-hint { box-shadow: inset 0 0 0 1.5px var(--verm); }
 .pause-slot.is-empty {
   justify-content: center;
   background: transparent;

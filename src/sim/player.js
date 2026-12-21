@@ -1,6 +1,9 @@
 // 玩家：创建、属性汇总（法器 + 羁绊 + 命签 + 英雄 + 更房）、移动、受伤（含无敌帧与震退脉冲）与治疗。
 
-import { PLAYER_BASE, DASH, HEROES, WEAPONS, ULT, DAMAGE, xpForLevel, cooldownMul, damageTaken } from './balance.js';
+import {
+  PLAYER_BASE, DASH, COMBO_CONFIG, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
+  xpForLevel, cooldownMul, damageTaken,
+} from './balance.js';
 import { relicTotals, relicCapstones } from './relics.js';
 import { syncSynergies, synergyStatMods } from './synergies.js';
 import { computeBlessingMods, BLESSING_TUNING } from './blessings.js';
@@ -164,9 +167,10 @@ export function recomputeMods(run, opts = {}) {
   const wuseDmgBonus = wuseMaskActive ? 0.12 : 0;
   const wuseAreaBonus = wuseMaskActive ? 0.15 : 0;
   const strawCapeActive = Boolean(capstones.straw_cape && (p.inWater || (run._auraSlow ?? 1) < 1));
+  const ct = comboTierFor(run.stats?.combo || 0);
 
   const mods = {
-    dmgPct: rel.dmgPct + (hero.dmgPct || 0) + waveDmgBonus + slayerBonus + wuseDmgBonus + (meta.dmgPct || 0) + bl.dmgPct + (rr ? rr.dmgPct : 0),
+    dmgPct: rel.dmgPct + (hero.dmgPct || 0) + waveDmgBonus + slayerBonus + wuseDmgBonus + ct.dmgPct + (meta.dmgPct || 0) + bl.dmgPct + (rr ? rr.dmgPct : 0),
     summonDmgPct: (hero.summonDmgPct || 0) + syn.summonDmgPct,
     zhizhaDmgPct: syn.zhizhaDmgPct,
     summonHasteMul: syn.summonHasteMul * (summonFrenzyActive ? ULT.mian.frenzyMul : 1),
@@ -177,11 +181,12 @@ export function recomputeMods(run, opts = {}) {
     durMul: Math.max(0.4, 1 + rel.durPct + (meta.durPct || 0) + (hero.durPct || 0) + syn.durPct),
     amount: rel.amount + syn.amount + bl.amount + (rr ? rr.amount : 0),
     bonusPierce: (rel.bonusPierce || 0) + (meta.bonusPierce || 0) + syn.bonusPierce,
-    critChance: PLAYER_BASE.critChance + rel.critChance + (meta.critChance || 0) + (hero.critChance || 0) + syn.critChance + bl.critChance + (rr ? rr.critChance : 0),
+    critChance: PLAYER_BASE.critChance + rel.critChance + ct.critChance + (meta.critChance || 0) + (hero.critChance || 0) + syn.critChance + bl.critChance + (rr ? rr.critChance : 0),
     critMult,
     xpMul: (1 + rel.xpPct + (meta.xpPct || 0) + bl.xpPct) * run.night.xpMul * (rr ? rr.xpMul : 1),
-    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
-    ultChargeMul: 1 + (hero.ultChargePct || 0) + rel.ultChargePct + (rr ? rr.ultChargePct : 0),
+    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + ct.pickupPct + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
+    ultChargeMul: 1 + (hero.ultChargePct || 0) + rel.ultChargePct + ct.ultChargePct + (rr ? rr.ultChargePct : 0),
+    comboTier: ct.tier,
     ultCdRefund: rel.ultCdRefund,
     lightMul,
     lightRadius,
@@ -246,7 +251,7 @@ export function recomputeMods(run, opts = {}) {
   p.speed = Math.max(
     40,
     PLAYER_BASE.speed
-      * (1 + rel.speedPct + dashBoostPct + strawSpeedPct + (hero.speedPct || 0) + (meta.speedPct || 0) + bl.speedPct)
+      * (1 + rel.speedPct + dashBoostPct + strawSpeedPct + ct.speedPct + (hero.speedPct || 0) + (meta.speedPct || 0) + bl.speedPct)
       * (nuoDanceActive ? ULT.nuoxi.danceSpeedMul : 1)
       * (rr ? rr.playerSpeedMul : 1),
   );
@@ -349,6 +354,12 @@ export function updatePlayer(run, input, dt) {
     if (capstones.strawshoes) {
       p._dashBoostT = DASH.strawshoesSpeedDur;
       recomputeMods(run);
+    }
+    if (run.stats && typeof run.stats === 'object') {
+      run.stats.dashes = (run.stats.dashes || 0) + 1;
+      if (run.stats.combo > 0) {
+        run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COMBO_CONFIG.dashExtend);
+      }
     }
     run.events.push({ type: 'dash', x: p.x, y: p.y, dx: nx, dy: ny });
     if ((run.mods?.dashThunderSeal || 0) > 0 && Array.isArray(run._scheduled)) {
@@ -576,6 +587,15 @@ export function hurtPlayer(run, raw, opts = null) {
     p.invulnT = Math.max(p.invulnT, hurtInvuln);
     if (p.hp > 0 || (run.players?.length || 1) <= 1) {
       pushEnemiesFromPlayer(run, PLAYER_BASE.hurtPushRadius, PLAYER_BASE.hurtPushForce);
+    }
+    if (run.stats && run.stats.combo > 0) {
+      const decayed = Math.floor(run.stats.combo * COMBO_CONFIG.hurtKeepRatio);
+      run.stats.combo = decayed;
+      const nextTier = comboTierIndex(decayed);
+      if (nextTier !== (run.stats.comboTier || 0)) {
+        run.stats.comboTier = nextTier;
+        recomputeMods(run, { emit: false });
+      }
     }
     triggerBaguaCounterIfReady(run, p);
   }

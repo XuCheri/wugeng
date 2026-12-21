@@ -74,6 +74,46 @@ export const GRAZE = {
   ultGain: 12,
 };
 
+// 连斩破煞狂潮：五阶动态斩妖连斩收益（数值集中管理，跨端严格确定性）
+export const COMBO_CONFIG = {
+  duration: 2.6,        // 单次击杀续命秒数（与既有单测契约一致）
+  dashExtend: 1.2,      // 踏罡步瞬闪续命秒数
+  grazeExtend: 1.2,     // 擦弹破煞续命秒数
+  maxDuration: 4.0,     // 连斩维持时间上限
+  hurtKeepRatio: 0.65,  // 受击保留 65% 连斩（平滑容错，不瞬间清零）
+  burstRadius: 112,     // 连斩升阶破煞气浪半径
+  burstClearBullets: 6, // 升阶破煞震碎敌弹上限
+  burstKnock: 185,      // 升阶破煞震退力度
+  burstBaseDmg: 22,     // 升阶破煞基础伤害（乘以阶数与等级成长）
+  burstPerLvDmg: 4,
+};
+
+export const COMBO_TIERS = [
+  { tier: 1, min: 15,  name: '破邪',     short: '破', speedPct: 0.04, dmgPct: 0,    critChance: 0,    ultChargePct: 0,    pickupPct: 0.10 },
+  { tier: 2, min: 40,  name: '斩祟',     short: '斩', speedPct: 0.07, dmgPct: 0.06, critChance: 0,    ultChargePct: 0,    pickupPct: 0.18 },
+  { tier: 3, min: 80,  name: '诛夜',     short: '诛', speedPct: 0.10, dmgPct: 0.12, critChance: 0,    ultChargePct: 0.15, pickupPct: 0.26 },
+  { tier: 4, min: 150, name: '镇岳',     short: '镇', speedPct: 0.12, dmgPct: 0.18, critChance: 0.05, ultChargePct: 0.22, pickupPct: 0.35 },
+  { tier: 5, min: 250, name: '天师降世', short: '师', speedPct: 0.15, dmgPct: 0.24, critChance: 0.08, ultChargePct: 0.30, pickupPct: 0.45 },
+];
+
+const EMPTY_COMBO_TIER = Object.freeze({
+  tier: 0, min: 0, name: '', short: '', speedPct: 0, dmgPct: 0, critChance: 0, ultChargePct: 0, pickupPct: 0,
+});
+
+/** 根据当前连斩数返回对应阶梯对象（未达 1 阶返回零加成空阶梯） */
+export function comboTierFor(combo) {
+  const c = typeof combo === 'number' && Number.isFinite(combo) ? Math.floor(combo) : 0;
+  for (let i = COMBO_TIERS.length - 1; i >= 0; i--) {
+    if (c >= COMBO_TIERS[i].min) return COMBO_TIERS[i];
+  }
+  return EMPTY_COMBO_TIER;
+}
+
+/** 返回当前连斩所处阶数（0..5） */
+export function comboTierIndex(combo) {
+  return comboTierFor(combo).tier;
+}
+
 export const HAZARDS = {
   chance: 0.55,
   safeRadius: 225, // 避开出生点与开局奇遇神龛圈

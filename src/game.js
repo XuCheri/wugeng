@@ -38,7 +38,10 @@ export function createGame({
 } = {}) {
   const settings = { shake: true, dmgText: 'all', lowQuality: false, safeTop: 0, safeBottom: 0 };
   let renderer = createRenderer(canvas, { lowQuality: settings.lowQuality });
-  const input = createInput(canvas, { getUltRect: () => renderer.getUltButtonRect?.() ?? null });
+  const input = createInput(canvas, {
+    getUltRect: () => renderer.getUltButtonRect?.() ?? null,
+    getDashRect: () => renderer.getDashButtonRect?.() ?? null,
+  });
   const ctx = canvas.getContext('2d');
 
   let run = null;

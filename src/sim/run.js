@@ -212,6 +212,10 @@ export function createRun(rawOpts = {}) {
       combo: 0,
       maxCombo: 0,
       comboT: 0,
+      comboTier: 0,
+      dashes: 0,
+      grazes: 0,
+      fusionsCount: 0,
       killsByType: {},
       ultsCast: 0,
       coopRevives: 0,
@@ -458,6 +462,10 @@ export function stepRun(run, input = {}, dt = DT) {
     if (run.stats.comboT <= 0) {
       run.stats.comboT = 0;
       run.stats.combo = 0;
+      if (run.stats.comboTier > 0) {
+        run.stats.comboTier = 0;
+        recomputeMods(run, { emit: false });
+      }
     }
   }
   updateWatch(run, dt);
@@ -790,6 +798,9 @@ export function endRun(run, clearedArg) {
       firstBunTime: null,
       maxHit: 0,
       maxCombo: 0,
+      dashes: 0,
+      grazes: 0,
+      fusionsCount: 0,
       damageByWeapon: {},
       topWeapon: null,
       killsByType: {},
@@ -907,10 +918,18 @@ export function endRun(run, clearedArg) {
     firstBunTime: Number.isFinite(st.firstBunTime) && st.firstBunTime >= 0 ? st.firstBunTime : null,
     maxHit: Number.isFinite(st.maxHit) && st.maxHit > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.round(st.maxHit)) : 0,
     maxCombo,
+    dashes: Number.isFinite(st.dashes) && st.dashes > 0 ? Math.min(1e6, Math.floor(st.dashes)) : 0,
+    grazes: Number.isFinite(st.grazes) && st.grazes > 0 ? Math.min(1e6, Math.floor(st.grazes)) : 0,
+    fusionsCount: Number.isFinite(st.fusionsCount) && st.fusionsCount > 0 ? Math.min(1e4, Math.floor(st.fusionsCount)) : 0,
     damageByWeapon: cleanDbw,
     topWeapon,
     killsByType: cleanKbt,
-    weapons: safeWeapons.map((w) => ({ id: w.id, level: w.level, evolved: !!w.evolved })),
+    weapons: safeWeapons.map((w) => ({
+      id: w.id,
+      level: w.level,
+      evolved: !!w.evolved,
+      ...(w.fusionId ? { fusionId: w.fusionId, fusionName: w.fusionName || '' } : {}),
+    })),
     relics: safeRelics.map((r) => ({ id: r.id, level: r.level })),
     evolvedCount,
     maxSynergyTier,

@@ -104,6 +104,10 @@ export function applyWeaponFusion(run, fusionId) {
     }
   }
 
+  if (run.stats && typeof run.stats === 'object') {
+    run.stats.fusionsCount = (run.stats.fusionsCount || 0) + 1;
+  }
+
   run.events.push({
     type: 'fusion',
     fusionId: f.id,

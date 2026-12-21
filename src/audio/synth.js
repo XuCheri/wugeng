@@ -63,6 +63,7 @@ const SFX = {
   // 局内战斗、身法、合契、街巷机关、奇遇与多人协同扩展事件音色
   dash:           { gap: 0.08,  vol: 0.44 },
   graze:          { gap: 0.06,  vol: 0.48 },
+  comboTierUp:    { gap: 0.14,  vol: 0.54 },
   fusion:         { gap: 0.40,  vol: 0.86 },
   hazardBell:     { gap: 0.12,  vol: 0.58 },
   hazardBarrel:   { gap: 0.08,  vol: 0.64 },
@@ -567,6 +568,16 @@ export function createAudio() {
       bell(t + 0.02, 1174.66, v * 0.52, out, 0.28);
       return 0.3;
     },
+    comboTierUp(t, v, out, tierArg = 1) {
+      // 连斩破煞升阶：脆亮梆子定拍 + 阶梯上行五声铜铃
+      const tier = Math.max(1, Math.min(5, Math.floor(Number(tierArg) || 1)));
+      const semi = PENTA[(tier - 1) % PENTA.length] + (tier >= 4 ? 12 : 0);
+      const f0 = 587.33 * Math.pow(2, semi / 12);
+      voices.woodblock(t, v * 0.72, out, 860 + tier * 55);
+      bell(t + 0.02, f0, v * 0.55, out, 0.32);
+      bell(t + 0.075, f0 * 1.5, v * 0.45, out, 0.36);
+      return 0.44;
+    },
   };
 
   function canPlay() {
@@ -635,6 +646,9 @@ export function createAudio() {
           break;
         case 'graze':
           play('graze');
+          break;
+        case 'comboTierUp':
+          play('comboTierUp', { arg: e.tier || 1 });
           break;
         case 'fusion':
           play('fusion');
