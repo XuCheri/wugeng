@@ -410,6 +410,24 @@ export function botInput(run, mem) {
   mem.inp.moveX = bd.x;
   mem.inp.moveY = bd.y;
   mem.inp.ultimate = ult;
+  // 踏罡步瞬闪：遭遇冲锋预警或贴身包围高危时主动瞬闪破煞/破招
+  let dash = false;
+  if ((p.dashCd || 0) <= 0 && !(p.dashT > 0)) {
+    for (let ni = 0; ni < nearLen; ni++) {
+      const inf = nearInfo[ni];
+      const e = inf.e;
+      const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+      if (inf.isCharger && d2 < (e.r + p.r + 56) ** 2) {
+        dash = true;
+        break;
+      }
+      if (d2 < (e.r + p.r + 14) ** 2 && nearLen >= 4) {
+        dash = true;
+        break;
+      }
+    }
+  }
+  mem.inp.dash = dash;
   mem.inp.interact = !!canInteract;
   return mem.inp;
 }
@@ -418,24 +436,31 @@ const WEAPON_PREF = {
   firecracker: 9.5,
   talisman: 9.4,
   taomujian: 9.35,
+  luopan_slip: 9.32,
+  gold_abacus: 9.3,
   bell: 9.3,
   soulbanner: 9.3,
+  bamboo_pole: 9.25,
   suohun_chain: 9.25,
   zhinian_kite: 9.2,
   compass: 9.2,
   lantern: 9.2,
+  sky_lantern: 9.18,
+  mourning_staff: 9.16,
   nuo_drum: 9.15,
+  carpenter_line: 9.12,
   bronze_mirror: 9.1,
   paperhorse: 9.0,
   gong: 9.0,
   coinsword: 8.9,
-  brush: 8.8,
+  brush: 8.9,
   paperman: 8.8,
 };
 
 const RELIC_PREF = {
   cinnabar: 7.0,
   clapper: 6.9,
+  cinnabar_pen: 6.85,
   leijimu: 6.8,
   fivecoins: 6.7,
   yinpai: 6.65,
@@ -443,10 +468,15 @@ const RELIC_PREF = {
   huoyao_pouch: 6.55,
   wuse_mask: 6.5,
   bagua: 6.5,
+  altar_mirror: 6.45,
   strawshoes: 6.4,
   glutinous: 6.4,
+  straw_cape: 6.35,
   censer: 6.3,
   redstring: 6.3,
+  lamp_oil: 6.25,
+  ledger_book: 6.25,
+  folk_rice: 6.2,
   tinder: 6.1,
   scissors: 6.1,
   inkstone: 5.8,

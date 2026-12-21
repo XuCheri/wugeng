@@ -192,6 +192,7 @@ export function createRenderer(canvas, opts = {}) {
   const pmLast = new Map();
   const dashTrail = []; // 踏罡步离身水墨残影队列（瞬闪结束后优雅淡出）
   const grazeRings = []; // 擦弹破煞暖金弧光环
+  const counterRings = []; // 踏罡破招朱金双环震波
   let lastDashTrailT = -1;
 
   const ground = createGround(1);
@@ -268,6 +269,12 @@ export function createRenderer(canvas, opts = {}) {
         if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
           if (grazeRings.length >= 6) grazeRings.shift();
           grazeRings.push({ x: e.x, y: e.y, t: 0, life: 0.32 });
+        }
+      } else if (e.type === 'counterBreak') {
+        dmg.addCallout('破招', e.x, (e.y || 0) - 10, clock);
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (counterRings.length >= 6) counterRings.shift();
+          counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.36, boss: !!e.boss });
         }
       } else if (e.type === 'comboTierUp' && e.name) {
         dmg.addCallout(e.name, e.x, (e.y || 0) - 18, clock);
@@ -2358,23 +2365,63 @@ export function createRenderer(canvas, opts = {}) {
     }
   }
 
-  /** 五更氛围微粒（轻量化 <= 16 颗，零分配，低画质关闭，严格使用 6 色色板） */
-  function drawWatchAtmosphere(watch) {
+  /** 五更氛围微粒与危局角印警示（轻量化，零分配，低画质关闭微粒，严格 6 色色板） */
+  function drawWatchAtmosphere(watch, run) {
+    const p = run?.player;
+    const lowHp = Boolean(p && !p.downed && p.maxHp > 0 && p.hp / p.maxHp <= 0.30);
+    let bossTele = false;
+    if (run?.boss && Array.isArray(run.enemies)) {
+      for (let i = 0; i < run.enemies.length; i++) {
+        const be = run.enemies[i];
+        if (be && !be.dead && be.boss && (be.state === 'windup' || (be.telegraphProgress || 0) > 0)) {
+          bossTele = true;
+          break;
+        }
+      }
+    }
+    if (lowHp || bossTele) {
+      const pulse = 0.5 + 0.5 * Math.sin(clock * (bossTele ? 12 : 7));
+      const a = (bossTele ? 0.36 : 0.24) + pulse * (bossTele ? 0.34 : 0.24);
+      const arm = 18;
+      const pad = 8;
+      ctx.save();
+      ctx.strokeStyle = vermA(a);
+      ctx.lineWidth = bossTele ? 2.6 : 2.0;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad + arm); ctx.lineTo(pad, pad); ctx.lineTo(pad + arm, pad);
+      ctx.moveTo(W - pad - arm, pad); ctx.lineTo(W - pad, pad); ctx.lineTo(W - pad, pad + arm);
+      ctx.moveTo(pad, H - pad - arm); ctx.lineTo(pad, H - pad); ctx.lineTo(pad + arm, H - pad);
+      ctx.moveTo(W - pad - arm, H - pad); ctx.lineTo(W - pad, H - pad); ctx.lineTo(W - pad, H - pad - arm);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (low) return;
     const w = Math.max(1, Math.min(6, watch || 1));
     const count = 14;
     for (let i = 0; i < count; i++) {
       const h1 = ((i * 73 + 19) % 97) / 97;
       const h2 = ((i * 41 + 53) % 89) / 89;
-      const speedX = w >= 4 ? -18 : -9;
-      const speedY = w === 5 ? -22 : w === 6 ? -10 : 12;
+      const speedX = w >= 4 ? -22 : w === 3 ? -14 : -9;
+      const speedY = w === 5 ? -24 : w === 6 ? -14 : 13;
       const sx = (((h1 * W + clock * speedX * (0.7 + (i % 3) * 0.25)) % W) + W) % W;
       const sy = (((h2 * H + clock * speedY * (0.65 + (i % 4) * 0.2) + Math.sin(clock * 1.5 + i) * 14) % H) + H) % H;
-      if (w >= 5) {
-        const col = w === 6 || i % 2 === 0 ? 'lantern' : 'verm';
-        blit(ctx, dotSprite(2, col), sx, sy, 0.85, 0.85, 0, w === 6 ? 0.35 : 0.48);
-      } else if (w >= 3 && i % 3 === 0) {
-        blit(ctx, scrapSprite(i % 4, i % 2 === 0 ? 'verm' : 'paper'), sx, sy, 0.55, 0.55, clock * 1.6 + i, 0.36);
+      if (w === 6) {
+        ctx.fillStyle = lanternA(0.24);
+        ctx.fillRect(sx, sy, 2, 10);
+      } else if (w === 5) {
+        const col = i % 2 === 0 ? 'lantern' : 'verm';
+        blit(ctx, dotSprite(2, col), sx, sy, 0.9, 0.9, 0, 0.50);
+      } else if (w >= 3) {
+        if (i % 3 === 0) {
+          blit(ctx, scrapSprite(i % 4, i % 2 === 0 ? 'verm' : 'paper'), sx, sy, 0.55, 0.55, clock * 1.6 + i, 0.36);
+        } else {
+          ctx.strokeStyle = paperA(0.22);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 6, sy + 4);
+          ctx.stroke();
+        }
       } else {
         blit(ctx, dotSprite(1.5, 'paper'), sx, sy, 0.8, 0.8, 0, 0.28);
       }
@@ -2394,6 +2441,7 @@ export function createRenderer(canvas, opts = {}) {
       pmLast.clear();
       dashTrail.length = 0;
       grazeRings.length = 0;
+      counterRings.length = 0;
       lastDashTrailT = -1;
       cam.init = false;
       lastRunTime = -1;
@@ -2688,6 +2736,32 @@ export function createRenderer(canvas, opts = {}) {
         }
         grazeRings.length = gw;
       }
+      if (counterRings.length) {
+        let cw = 0;
+        for (let i = 0; i < counterRings.length; i++) {
+          const cr = counterRings[i];
+          cr.t += dt;
+          if (cr.t >= cr.life) continue;
+          const k = cr.t / cr.life;
+          const ease = 1 - (1 - k) * (1 - k);
+          const rOuter = (cr.boss ? 28 : 18) + (cr.boss ? 56 : 38) * ease;
+          const rInner = rOuter * 0.62;
+          ctx.save();
+          ctx.strokeStyle = vermA(0.9 * (1 - k));
+          ctx.lineWidth = 3.2 * (1 - k * 0.5);
+          ctx.beginPath();
+          ctx.arc(cr.x, cr.y - 6, rOuter, 0, TAU);
+          ctx.stroke();
+          ctx.strokeStyle = lanternA(0.82 * (1 - k));
+          ctx.lineWidth = 2.0 * (1 - k * 0.5);
+          ctx.beginPath();
+          ctx.arc(cr.x, cr.y - 6, rInner, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+          counterRings[cw++] = cr;
+        }
+        counterRings.length = cw;
+      }
     }
 
     // 主控守夜人与协战道友置于己方神兵光效与粒子之上，混战中永远清晰可见
@@ -2772,7 +2846,7 @@ export function createRenderer(canvas, opts = {}) {
 
     // ---------- 屏幕层（五更浮尘 + 屏边奇遇指针 + 全屏墨晕横幅 + HUD） ----------
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawWatchAtmosphere(run.watch);
+    drawWatchAtmosphere(run.watch, run);
     drawShrinePointers(run, ox, oy, settings);
     fx.drawScreen(ctx, W, H);
     hud.draw(ctx, run, W, H, clock, settings);

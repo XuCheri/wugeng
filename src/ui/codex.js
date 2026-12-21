@@ -117,10 +117,22 @@ export function openCodex(root, save) {
           : null)));
     }
 
-    listBox.appendChild(h('p', { class: 'codex-sec-title' }, `阴阳合契 · 宗师超武（双开光二合一腾槽 · 共${FUSION_IDS.length}式）`));
+    const knownFusions = FUSION_IDS.filter((fid) => {
+      const f = FUSIONS[fid];
+      return codex.evolutions.includes(f.primaryId) && codex.evolutions.includes(f.secondaryId);
+    }).length;
+    const fusionPct = Math.round((knownFusions / Math.max(1, FUSION_IDS.length)) * 100);
+    listBox.appendChild(h('div', { class: 'codex-fusion-summary' },
+      h('div', { class: 'codex-fusion-summary__head' },
+        h('span', {}, `阴阳合契 · 宗师超武（双开光二合一腾槽）`),
+        h('b', {}, `已识 ${knownFusions}/${FUSION_IDS.length}`)),
+      h('div', { class: 'codex-fusion-summary__bar', 'aria-hidden': 'true' },
+        h('i', { class: 'codex-fusion-summary__fill', style: { width: `${fusionPct}%` } }))));
     for (const fid of FUSION_IDS) {
       const f = FUSIONS[fid];
-      const bothKnown = codex.evolutions.includes(f.primaryId) && codex.evolutions.includes(f.secondaryId);
+      const hasA = codex.evolutions.includes(f.primaryId);
+      const hasB = codex.evolutions.includes(f.secondaryId);
+      const bothKnown = hasA && hasB;
       const tags = [...new Set([...weaponTags(f.primaryId), ...weaponTags(f.secondaryId)])];
       listBox.appendChild(h('div', {
         class: `codex-fusion-card${bothKnown ? '' : ' is-locked'}`,
@@ -133,8 +145,10 @@ export function openCodex(root, save) {
           schoolPills(tags),
           bothKnown ? badge('合', true, true) : badge('双开光可合', false)),
         h('p', { class: 'codex-row__desc' }, f.desc),
-        h('p', { class: 'codex-row__meta' },
-          `合契条件：同局集齐「${weaponName(f.primaryId, true)}」与「${weaponName(f.secondaryId, true)}」后拾取供盒`))));
+        h('p', { class: 'codex-fusion-pair' },
+          h('span', { class: `codex-fusion-part${hasA ? ' is-ready' : ''}` }, `${weaponName(f.primaryId, true)}${hasA ? '·已开' : ''}`),
+          ' + ',
+          h('span', { class: `codex-fusion-part${hasB ? ' is-ready' : ''}` }, `${weaponName(f.secondaryId, true)}${hasB ? '·已开' : ''}`)))));
     }
   }
 

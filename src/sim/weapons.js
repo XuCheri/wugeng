@@ -494,7 +494,8 @@ function updateBrush(run, w, dt) {
   if (!w.evolved) {
     const R = wstat('brush', 'radius', w.level) * areaMul;
     const spread = (wstat('brush', 'spread', w.level) * Math.PI) / 180;
-    const base = fatan2(p.facingY, p.facingX);
+    const pri = findPriorityTarget(run, p.x, p.y, R * 1.45, run._sys.scratchW);
+    const base = pri ? fatan2(pri.y - p.y, pri.x - p.x) : fatan2(p.facingY, p.facingX);
     damageSector(run, p.x, p.y, R, base, spread, dmg, 'brush', { knock: def.knockback });
     newProj(run, 'brushArc', p.x, p.y, R, base, def.arcLife, {
       weaponId: 'brush',

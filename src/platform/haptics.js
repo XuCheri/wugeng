@@ -8,6 +8,7 @@ const PATTERNS = {
   hurt: { tap: 'short', type: 'light', ms: 16 },
   dash: { tap: 'short', type: 'light', ms: 10 },
   graze: { tap: 'short', type: 'light', ms: 12 },
+  counterBreak: { tap: 'short', type: 'heavy', ms: [18, 22, 26] },
   ult: { tap: 'short', type: 'heavy', ms: 38 },
   evolve: { tap: 'short', type: 'medium', ms: 28 },
   fusion: { tap: 'short', type: 'heavy', ms: [26, 28, 42] },
@@ -18,7 +19,7 @@ const PATTERNS = {
   revive: { tap: 'short', type: 'medium', ms: [22, 30, 32] },
 };
 
-const PRIORITY = ['bossSpawn', 'bossDefeat', 'fusion', 'ult', 'evolve', 'revive', 'down', 'warder', 'hurt', 'graze', 'dash'];
+const PRIORITY = ['bossSpawn', 'bossDefeat', 'fusion', 'ult', 'evolve', 'counterBreak', 'revive', 'down', 'warder', 'hurt', 'graze', 'dash'];
 
 export function createHaptics({
   win = typeof window !== 'undefined' ? window : null,
@@ -97,6 +98,7 @@ export function createHaptics({
         case 'warderSpawn': k = 'warder'; break;
         case 'playerHurt': k = 'hurt'; break;
         case 'graze': k = 'graze'; break;
+        case 'counterBreak': k = 'counterBreak'; break;
         case 'dash': k = 'dash'; break;
         default: break;
       }

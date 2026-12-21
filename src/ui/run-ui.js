@@ -1132,7 +1132,10 @@ export function createRunUI(root, deps) {
     if (curCombo > 0) statPairs.push(['当前连斩', curCt.tier > 0 ? `${curCombo} · ${curCt.name}` : String(curCombo)]);
     const dashCnt = r.stats?.dashes || 0;
     const grazeCnt = r.stats?.grazes || 0;
-    if (dashCnt > 0 || grazeCnt > 0) statPairs.push(['踏罡 / 破煞', `${dashCnt} / ${grazeCnt}`]);
+    const counterCnt = r.stats?.counters || 0;
+    if (dashCnt > 0 || grazeCnt > 0 || counterCnt > 0) {
+      statPairs.push(['踏罡 / 破煞 / 破招', `${dashCnt} / ${grazeCnt} / ${counterCnt}`]);
+    }
 
     // 阴阳合契谱（6 式双开光二合一腾槽实时进度）
     const fusionItems = FUSION_IDS.map((fid) => {

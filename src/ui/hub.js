@@ -2,7 +2,7 @@
 // 切换角色/兵刃/夜色时原地局部刷新并触发舞台破墨金芒涟漪，零整页重建闪烁。
 import { h, clear, scroll, sealButton, adButton, veil, toast, cnNum, formatCoins, formatTime } from './dom.js';
 import { applyStagger, pulseClass } from './motion.js';
-import { heroInfo, weaponName, nightLabel, nightDesc, SHOP_COPY, CHARM_LABEL, relicName } from './copy.js';
+import { heroInfo, weaponName, nightLabel, nightDesc, SHOP_COPY, CHARM_LABEL, relicName, weaponPairRelic, weaponTags, schoolName } from './copy.js';
 import { icon } from './icons.js';
 import { settingsBody } from './settings.js';
 import { showAgeDialog, showPrivacyDialog } from './dialogs.js';
@@ -14,6 +14,7 @@ import {
   setHeroStarterWeapon,
 } from '../meta/save.js';
 import { isHeroSignatureWeapon } from '../sim/balance.js';
+import { FUSIONS, FUSION_IDS } from '../sim/fusions.js';
 import { MAPS, MAP_IDS, normalizeMapId } from '../sim/maps.js';
 import { getShopItems, getLevel, nextCost, buyLevel, describeLevel } from '../meta/shop.js';
 import { heroUnlockProgress } from '../meta/unlocks.js';
@@ -130,6 +131,7 @@ export function renderHub(root, ctx) {
   const heroRowEl = h('div', { class: 'hero-row', role: 'radiogroup', 'aria-label': '选打更人' });
   const starterHeadSubEl = h('span', { class: 'starter-sec__sub' });
   const starterGridEl = h('div', { class: 'starter-grid', role: 'radiogroup', 'aria-label': '自选起手兵刃' });
+  const starterPlanEl = h('div', { class: 'starter-plan', 'aria-live': 'polite' });
   const runBarEl = h('div', { class: 'hub-run-bar' });
   const footWrap = h('div', { class: 'hub-foot' },
     sealButton('出门打更', () => {
@@ -153,7 +155,8 @@ export function renderHub(root, ctx) {
         h('div', { class: 'starter-sec__head' },
           h('span', { class: 'starter-sec__title' }, '起手兵刃'),
           starterHeadSubEl),
-        starterGridEl),
+        starterGridEl,
+        starterPlanEl),
       runBarEl,
       footWrap));
 
@@ -507,6 +510,23 @@ export function renderHub(root, ctx) {
       } catch {}
     }
 
+    // 3b. 起手兵刃构筑速览（流派 · 本命法器 · 阴阳合契终极目标）
+    const sTags = weaponTags(activeStarter);
+    const sPairId = weaponPairRelic(activeStarter);
+    const sFusion = FUSION_IDS.map((fid) => FUSIONS[fid]).find(
+      (f) => f.primaryId === activeStarter || f.secondaryId === activeStarter,
+    );
+    const sPartnerId = sFusion
+      ? (sFusion.primaryId === activeStarter ? sFusion.secondaryId : sFusion.primaryId)
+      : null;
+    clear(starterPlanEl).append(
+      ...sTags.map((t) => h('span', { class: `school-pill school-pill--${t}` }, schoolName(t))),
+      sPairId ? h('span', { class: 'starter-plan__item' }, `配「${relicName(sPairId)}」开光`) : null,
+      sFusion && sPartnerId
+        ? h('span', { class: 'starter-plan__fusion' }, `合「${weaponName(sPartnerId)}」→ ${sFusion.name}`)
+        : null,
+    );
+
     // 4. 夜色难度与护身符同排紧凑配置（永远在首屏可见）
     const n = Math.min(save.selectedNight, save.nightUnlocked);
     const nightEl = h('div', { class: 'night' },
@@ -567,8 +587,18 @@ export function renderHub(root, ctx) {
     const st = getCheckinState(save, ctx.now());
     const lkShop = getHubFeatureLock(save, 'shop');
     const lkCodex = getHubFeatureLock(save, 'codex');
+    const canAffordShop = !lkShop.locked && (
+      getShopItems().some((it) => {
+        const c = nextCost(save, it.id);
+        return c !== null && save.coins >= c;
+      }) ||
+      ASTROLABE_IDS.some((bid) => {
+        const c = nextAstrolabeCost(save, bid);
+        return c !== null && save.coins >= c;
+      })
+    );
     navBox.append(
-      navSeal('加点', lkShop.locked ? lkShop.label : '', () => guardFeature('shop', () => openShop()), false, undefined, lkShop.locked),
+      navSeal('加点', lkShop.locked ? lkShop.label : (canAffordShop ? '可升' : ''), () => guardFeature('shop', () => openShop()), canAffordShop, undefined, lkShop.locked),
       navSeal('图鉴', lkCodex.locked ? lkCodex.label : '', () => guardFeature('codex', () => openCodex(root, save)), false, '百物谱图鉴', lkCodex.locked),
       navSeal('更簿', st.canClaim ? '可签到' : '签到', () => openCheckin(), st.canClaim),
       navSeal('设置', '', () => openSettings()));

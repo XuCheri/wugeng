@@ -10,6 +10,12 @@ const TAU = Math.PI * 2;
 const WATCH_CN = ['', '一更', '二更', '三更', '四更', '五更', '天亮'];
 const SCHOOL_SHORT = { zhenhun: '镇', daofa: '道', zhizha: '纸', yangyan: '阳' };
 const TIER_CN = { 2: '二', 4: '四', 6: '六' };
+const BOSS_PHASE_LABELS = {
+  horse: ['', '追袭', '连冲'],
+  umbrella: ['', '撑伞', '开伞'],
+  youshen: ['', '一折·唤祟', '二折·弹幕', '三折·狂暴'],
+  hebo_wedding: ['', '一折·红轿', '二折·沧浪', '三折·万灯'],
+};
 
 export function formatClock(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -519,13 +525,20 @@ export function createHud() {
         ctx.textAlign = 'left';
         ctx.fillText(name, bx + 10, by + 21);
         const phase = run.boss.phase || 1;
-          if (run.boss.type === 'youshen' || run.boss.type === 'hebo_wedding') {
-            for (let i = 1; i <= 3; i++) {
-              ctx.fillStyle = i <= phase ? INK : inkA(0.25);
-              ctx.fillRect(bx + bw - 10 - (3 - i) * 7, by + 30, 4, 4);
-            }
+        const pLabel = BOSS_PHASE_LABELS[run.boss.type]?.[phase] || '';
+        if (pLabel) {
+          ctx.font = `9.5px ${FONT_CN}`;
+          ctx.fillStyle = phase >= 3 ? VERM : VERM_DARK;
+          ctx.textAlign = 'right';
+          ctx.fillText(pLabel, bx + bw - 34, by + 32);
+        }
+        if (run.boss.type === 'youshen' || run.boss.type === 'hebo_wedding') {
+          for (let i = 1; i <= 3; i++) {
+            ctx.fillStyle = i <= phase ? INK : inkA(0.25);
+            ctx.fillRect(bx + bw - 10 - (3 - i) * 7, by + 30, 4, 4);
           }
         }
+      }
 
         /* ---------- 今夜异事横幅（倒计时与进度条） ---------- */
         const ev = run.watchEvent;

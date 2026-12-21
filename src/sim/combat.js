@@ -3,7 +3,7 @@
 
 import {
   PLAYER_BASE, DAMAGE, ULT, PICKUPS, ENEMIES, ENEMY_AI, BOSS_AI, ELITE, ELITE_AFFIXES, WEAPONS, RELICS,
-  COMBO_CONFIG, comboTierFor, enemyDmgScale, designMinutes,
+  COMBO_CONFIG, COUNTER_BREAK, comboTierFor, enemyDmgScale, designMinutes,
 } from './balance.js';
 import { fsin, fcos } from '../core/math.js';
 import { dropXp, dropPickup } from './pickups.js';
@@ -216,6 +216,16 @@ export function damageEnemy(run, e, raw, weaponId, opts) {
     const EB = BLESSING_TUNING.executioner_blade;
     if (e.boss) dmg *= 1 + EB.bossBonus * m.executionerStacks;
     else if (e.hp <= e.maxHp * EB.lowHpRatio) dmg *= 1 + EB.executeBonus * m.executionerStacks;
+  }
+  // 蓄力破绽：击中蓄力/引信/瞄准预警中的目标获得破绽增伤
+  if (
+    e.state === 'windup' ||
+    e.state === 'aim' ||
+    e.state === 'fuse' ||
+    (e.type === 'weasel' && e.state === 'pause') ||
+    (e.telegraphProgress || 0) > 0
+  ) {
+    dmg *= 1 + COUNTER_BREAK.windupBonusPct;
   }
 
   const firstFullHpCrit = Boolean(caps.cinnabar_pen && !e._hitOnce && e.hp >= e.maxHp);

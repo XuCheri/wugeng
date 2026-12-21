@@ -63,6 +63,8 @@ const SFX = {
   // 局内战斗、身法、合契、街巷机关、奇遇与多人协同扩展事件音色
   dash:           { gap: 0.08,  vol: 0.44 },
   graze:          { gap: 0.06,  vol: 0.48 },
+  counterBreak:   { gap: 0.08,  vol: 0.56 },
+  wardBroken:     { gap: 0.14,  vol: 0.62 },
   comboTierUp:    { gap: 0.14,  vol: 0.54 },
   fusion:         { gap: 0.40,  vol: 0.86 },
   hazardBell:     { gap: 0.12,  vol: 0.58 },
@@ -534,6 +536,21 @@ export function createAudio() {
       osc('sine', 2349.32, t + 0.012, 0.08, v * 0.45, out, { a: 0.001, bend: 1.18 });
       return 0.17;
     },
+    counterBreak(t, v, out, isBoss = false) {
+      // 踏罡破招：脆木梆子截拍 + 堂鼓边击 + 五声亮钟破势
+      voices.woodblock(t, v * 0.78, out, 1240);
+      playCachedBuf(tangguBuffer(true), t, v * 0.46, out);
+      bell(t + 0.018, isBoss ? 1318.51 : 1174.66, v * 0.72, out, 0.24);
+      bell(t + 0.055, isBoss ? 1975.53 : 1760.0, v * 0.58, out, 0.28);
+      return 0.34;
+    },
+    wardBroken(t, v, out) {
+      // 破阵碎盾：高铃碎响 + 沉锣震荡
+      bell(t, 1760.0, v * 0.68, out, 0.28);
+      bell(t + 0.04, 1318.51, v * 0.56, out, 0.30);
+      voices.gong(t + 0.03, v * 0.52, out, 165);
+      return 0.55;
+    },
     fusion(t, v, out) {
       // 阴阳合契·宗师超武降世：高亢唢呐破阵三连音 + 镇魂大锣 + 五音玉磬齐鸣
       playCachedBuf(suonaBuffer(19, 0.24), t, v * 0.55, out);
@@ -607,6 +624,7 @@ export function createAudio() {
 
   let bossActive = false;
   let endlessActive = false;
+  let musicComboTier = 0;
 
   // ───────── 局内事件 → 音效与多轨配乐切换 ─────────
   function onEvents(events) {
@@ -615,8 +633,9 @@ export function createAudio() {
       if (!e || typeof e !== 'object') continue;
       if (e.type === 'bossSpawn') bossActive = true;
       else if (e.type === 'bossKill' || e.type === 'bossDefeated') bossActive = false;
-      else if (e.type === 'dawn') { bossActive = false; endlessActive = false; }
+      else if (e.type === 'dawn') { bossActive = false; endlessActive = false; musicComboTier = 0; }
       else if (e.type === 'endlessStart') endlessActive = true;
+      else if (e.type === 'comboTierUp' && Number.isFinite(e.tier)) musicComboTier = Math.max(0, Math.min(5, e.tier | 0));
       else if ((e.type === 'watch' || e.type === 'watchChange') && Number.isFinite(e.watch)) setWatch(e.watch);
     }
     if (!enabled.sfx || !canPlay()) return;
@@ -646,6 +665,12 @@ export function createAudio() {
           break;
         case 'graze':
           play('graze');
+          break;
+        case 'counterBreak':
+          play('counterBreak', { arg: !!e.boss });
+          break;
+        case 'wardBroken':
+          play('wardBroken');
           break;
         case 'comboTierUp':
           play('comboTierUp', { arg: e.tier || 1 });
@@ -853,9 +878,14 @@ export function createAudio() {
       const bassNote = score.bass?.[idx];
       if (bassNote != null) pluck(t, bassNote, key === 'boss' ? 0.48 : 0.44);
 
-      // 2. 琵琶 / 古琴主织体拨弦
+      // 2. 琵琶 / 古琴主织体拨弦（高连斩狂潮叠加高八度清泛音）
       const pluckNote = score.pluck?.[idx];
-      if (pluckNote != null) pluck(t + 0.004, pluckNote, key === 'boss' ? 0.34 : 0.38);
+      if (pluckNote != null) {
+        pluck(t + 0.004, pluckNote, key === 'boss' ? 0.34 : 0.38);
+        if (musicMode === 'run' && musicComboTier >= 3 && idx % 4 === 0) {
+          pluck(t + 0.006, pluckNote + 12, 0.16);
+        }
+      }
 
       // 3. 洞箫气韵长音（更房 / 夜巡 / 破晓）
       const xiaoNote = score.xiao?.[idx];
@@ -875,7 +905,9 @@ export function createAudio() {
         );
       }
 
-      // 5. 堂鼓战阵与打更梆子
+      // 5. 堂鼓战阵与打更梆子（每四小节尾拍自动加花滚奏过门）
+      const phraseBar = Math.floor(step / 32) % 4;
+      const inTurnaround = phraseBar === 3 && idx >= 24 && (key === 'watch_early' || key === 'watch_late' || key === 'boss');
       const drumHit = score.drum?.[idx] || 0;
       if (drumHit > 0) {
         playCachedBuf(
@@ -884,6 +916,8 @@ export function createAudio() {
           drumHit >= 2 ? (key === 'boss' ? 0.62 : 0.46) : 0.30,
           musicBus,
         );
+      } else if (inTurnaround && (idx === 28 || idx === 30)) {
+        playCachedBuf(tangguBuffer(idx === 30), t, idx === 30 ? 0.40 : 0.26, musicBus);
       }
       const bangziHit = score.bangzi?.[idx] || 0;
       if (bangziHit > 0) {
@@ -893,6 +927,8 @@ export function createAudio() {
           key === 'menu' ? 0.20 : 0.28,
           musicBus,
         );
+      } else if (inTurnaround && idx % 2 === 0) {
+        playCachedBuf(bangziBuffer(idx >= 28), t + 0.002, 0.22, musicBus);
       }
 
       // 针对五更催紧微调拍速（三更比一更略紧，五更比四更更急）
@@ -950,6 +986,7 @@ export function createAudio() {
     if (mode !== 'run') {
       bossActive = false;
       endlessActive = false;
+      musicComboTier = 0;
       if (mode === 'menu') watch = 0;
     }
   }

@@ -1,7 +1,7 @@
 // 玩家：创建、属性汇总（法器 + 羁绊 + 命签 + 英雄 + 更房）、移动、受伤（含无敌帧与震退脉冲）与治疗。
 
 import {
-  PLAYER_BASE, DASH, COMBO_CONFIG, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
+  PLAYER_BASE, DASH, COMBO_CONFIG, COUNTER_BREAK, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
   xpForLevel, cooldownMul, damageTaken,
 } from './balance.js';
 import { relicTotals, relicCapstones } from './relics.js';
@@ -9,6 +9,7 @@ import { syncSynergies, synergyStatMods } from './synergies.js';
 import { computeBlessingMods, BLESSING_TUNING } from './blessings.js';
 import { terrainMoveMul, isRiverWater } from './maps.js';
 import { clamp } from '../core/math.js';
+import { damageEnemy, applyStun, applyVuln } from './combat.js';
 
 /** 范围加成软上限：1.3 倍以内全额生效，超出部分收益减半，最终不超过 1.7 倍 */
 export function softAreaMul(raw) {
@@ -397,6 +398,66 @@ export function updatePlayer(run, input, dt) {
   p.vy = dt > 0 ? dy / dt : 0;
   p.x += dx;
   p.y += dy;
+
+  // 踏罡破招：瞬闪掠近蓄力/引信/瞄准预警中的敌人或夜主，触发打断/易伤/攒气/破招反击
+  if (p.dashT > 0 && Array.isArray(run.enemies) && run.enemies.length > 0 && p.hp > 0 && !p.downed) {
+    const reachPad = p.r + COUNTER_BREAK.radiusBonus;
+    const cDmg = COUNTER_BREAK.dmgBase + (p.level || 1) * COUNTER_BREAK.dmgPerLv;
+    const ultScale = run.mods?.ultChargeMul || 1;
+    const counterWeapon = run.startWeapon || 'gong';
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (!e || e.dead) continue;
+      const isTele =
+        e.state === 'windup' ||
+        e.state === 'aim' ||
+        e.state === 'fuse' ||
+        (e.type === 'weasel' && e.state === 'pause') ||
+        (e.telegraphProgress || 0) > 0;
+      if (!isTele) continue;
+      if (run.time < (e._counterCdUntil || 0)) continue;
+      const rr = reachPad + (e.r || 12);
+      const ex = e.x - p.x;
+      const ey = e.y - p.y;
+      if (ex * ex + ey * ey > rr * rr) continue;
+
+      e._counterCdUntil = run.time + COUNTER_BREAK.perEnemyCd;
+      applyVuln(e, COUNTER_BREAK.vulnDur, COUNTER_BREAK.vulnPct);
+      if (!e.boss) {
+        applyStun(run, e, COUNTER_BREAK.stunDur);
+        if (e.state === 'windup' || e.state === 'aim' || e.state === 'fuse' || (e.type === 'weasel' && e.state === 'pause')) {
+          e.state = e.type === 'water_lurker' ? 'recover' : 'move';
+          e.stateT = Math.max(e.stateT || 0, 1.1);
+          e.telegraphX = 0;
+          e.telegraphY = 0;
+          e.telegraphProgress = 0;
+          e.telegraphLen = 0;
+          e.telegraphWidth = 0;
+        }
+      }
+      damageEnemy(run, e, cDmg, counterWeapon, {
+        armorBreak: true,
+        knock: e.boss ? 0 : 185,
+        originX: p.x,
+        originY: p.y,
+        noProc: true,
+      });
+      p.ult = Math.min(p.ultMax ?? ULT.max, (p.ult || 0) + COUNTER_BREAK.ultGain * ultScale);
+      if (run.stats && typeof run.stats === 'object') {
+        run.stats.counters = (run.stats.counters || 0) + 1;
+        if (run.stats.combo > 0) {
+          run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + COUNTER_BREAK.comboExtend);
+        }
+      }
+      run.events.push({
+        type: 'counterBreak',
+        x: e.x,
+        y: e.y,
+        boss: !!e.boss,
+        enemyType: e.type,
+      });
+    }
+  }
   const prevInWater = p.inWater;
   p.inWater = run.mapId === 'hedeng' && isRiverWater(p.x, p.y, run._seedNum);
   if (capstones.straw_cape && prevInWater !== p.inWater) {

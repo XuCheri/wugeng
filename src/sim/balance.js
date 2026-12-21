@@ -8,7 +8,7 @@ export const PACE = 0.7; // 10 分钟设计刻度 → 7 分钟实际时长
 export const MAIN_DURATION = Math.round(600 * PACE); // 主线 7 分钟（420 秒）
 export const WATCH_DURATION = Math.round(120 * PACE); // 每更 84 秒（1 分 24 秒）
 export const WATCH5_TIME = WATCH_DURATION * 4; // 五更起点（336 秒）
-export const XP_PACE_MUL = 1.38; // 魂火经验补偿倍率，经模拟器校准使 7 分钟升级次数落在 32–36
+export const XP_PACE_MUL = 1.24; // 魂火经验补偿倍率，经模拟器校准使 7 分钟升级次数落在 28–36
 export const designTime = (t) => (Number.isFinite(t) ? t / PACE : 0);
 export const designMinutes = (t) => designTime(t) / 60;
 export const WATCH_NAMES = ['', '一更', '二更', '三更', '四更', '五更', '鸡鸣'];
@@ -72,6 +72,20 @@ export const GRAZE = {
   margin: 20,
   cd: 0.32,
   ultGain: 12,
+};
+
+// 踏罡破招：瞬闪掠近蓄力/引信中的邪祟或夜主，打断普通敌施法并赐破绽易伤与攒气
+export const COUNTER_BREAK = {
+  radiusBonus: 26,
+  dmgBase: 42,
+  dmgPerLv: 8,
+  stunDur: 1.5,
+  vulnDur: 3.5,
+  vulnPct: 0.28,
+  ultGain: 14,
+  comboExtend: 1.5,
+  perEnemyCd: 2.2,
+  windupBonusPct: 0.15,
 };
 
 // 连斩破煞狂潮：五阶动态斩妖连斩收益（数值集中管理，跨端严格确定性）
@@ -199,7 +213,7 @@ export const ENEMIES = {
   water_puller: { name: '拉脚水怪', hp: 50, speed: 60, dmg: 9, r: 12, xp: 2.2 },
   horse: { name: '纸马将军', hp: 2800, speed: 58, dmg: 11, r: 30, xp: 38, boss: true },
   umbrella: { name: '无面伞女', hp: 58000, speed: 52, dmg: 38, r: 28, xp: 75, boss: true },
-  youshen: { name: '夜游神', hp: 176000, speed: 58, dmg: 79, r: 40, xp: 0, boss: true },
+  youshen: { name: '夜游神', hp: 132000, speed: 58, dmg: 64, r: 40, xp: 0, boss: true },
   hebo_wedding: { name: '河神夜婚', hp: 168000, speed: 56, dmg: 76, r: 38, xp: 0, boss: true },
 };
 export const ENEMY_IDS = Object.keys(ENEMIES);
@@ -284,13 +298,13 @@ export const BOSS_AI = {
     ringInterval: 0.39, ringCount: 24, bulletSpeed: 212, bulletDmg: 50, bulletR: 7, bulletLife: 6,
   },
   youshen: {
-    hpMul: 2.95,
+    hpMul: 2.55,
     phase2At: 0.88, phase3At: 0.73,
-    summonInterval: 2.55, summonCount: 14, summonTypes: ['shade', 'weasel', 'drowned', 'lanternghost'], summonDist: 135,
-    spiralInterval: 0.069, spiralArms: 4, spiralTurn: 0.33,
-    bulletSpeed: 225, bulletDmg: 55, bulletR: 7, bulletLife: 6,
-    enrageSpeedMul: 1.60, enrageSummonInterval: 1.90, enrageRingInterval: 0.41, enrageRingCount: 25, ringTurn: 0.2,
-    lungeEvery: 4.55, lungeWindup: 0.74, lungeSpeed: 450, lungeTime: 0.44, lungeDmgMul: 1.95, lungeRecover: 0.25,
+    summonInterval: 2.85, summonCount: 12, summonTypes: ['shade', 'weasel', 'drowned', 'lanternghost'], summonDist: 135,
+    spiralInterval: 0.08, spiralArms: 4, spiralTurn: 0.33,
+    bulletSpeed: 215, bulletDmg: 42, bulletR: 7, bulletLife: 5.5,
+    enrageSpeedMul: 1.60, enrageSummonInterval: 2.50, enrageRingInterval: 0.48, enrageRingCount: 22, ringTurn: 0.2,
+    lungeEvery: 4.9, lungeWindup: 0.78, lungeSpeed: 450, lungeTime: 0.42, lungeDmgMul: 1.55, lungeRecover: 0.32,
   },
   hebo_wedding: {
     hpMul: 2.90,
@@ -348,8 +362,8 @@ export const SPAWN = {
   despawnDist: 820, // 超出这个距离的普通敌人被回收到前方圆环
   bossSpawnMul: 0.55, // 精英夜主在场时刷怪倍率
   youshenSpawnMul: 0.45,
-  minuteHpGrowth: 0.37, // 经模拟器校准，使非 Boss 时段压力比落在 0.60–0.95
-  minuteHpGrowth2: 0.114,
+  minuteHpGrowth: 0.72, // 经模拟器校准，使非 Boss 时段压力比落在 0.60–0.95
+  minuteHpGrowth2: 0.090,
   nightHpGrowth: 0.15, // HP × (1 + 0.15N)
   rateA: 1.52,
   rateB: 0.62,
@@ -376,7 +390,7 @@ export const WAVES = {
   perMinute: 5.5, // 每分钟多几只
   maxCount: 66,
   radius: 315,
-  types: { 1: 'paperkid', 2: 'paperkid', 3: 'lanternghost', 4: 'weasel', 5: 'drowned' },
+  types: { 1: 'paperkid', 2: 'lanternghost', 3: 'lanternghost', 4: 'weasel', 5: 'drowned' },
 };
 
 /** 敌人移速 / 接触伤害的分钟成长倍率 */
@@ -403,8 +417,8 @@ export function enemyHpScale(m, night, endlessK = 0) {
 export const ROSTER = {
   1: { paperkid: 70, shade: 30 },
   '1b': { paperkid: 32, shade: 18, lanternghost: 50 },
-  2: { paperkid: 24, shade: 18, lanternghost: 43, cinder: 8, suona: 7 },
-  '2b': { paperkid: 17, shade: 15, lanternghost: 28, weasel: 6, sedan: 12, cinder: 6, suona: 7, archer_ghost: 9 },
+  2: { paperkid: 6, shade: 8, lanternghost: 60, cinder: 14, suona: 12 },
+  '2b': { paperkid: 6, shade: 8, lanternghost: 36, weasel: 8, sedan: 16, cinder: 8, suona: 8, archer_ghost: 10 },
   3: { paperkid: 14, shade: 16, lanternghost: 20, weasel: 9, sedan: 10, cinder: 8, suona: 6, paperbride: 3, archer_ghost: 7, firecracker_boy: 7 },
   '3b': { paperkid: 4, shade: 8, lanternghost: 8, weasel: 13, sedan: 10, drowned: 9, cinder: 8, suona: 6, paperbride: 14, archer_ghost: 7, firecracker_boy: 6, twin_paper: 7 },
   4: { paperkid: 4, shade: 8, lanternghost: 7, weasel: 13, sedan: 9, drowned: 11, cinder: 8, suona: 5, paperbride: 12, archer_ghost: 6, firecracker_boy: 6, twin_paper: 6, shaman: 5 },
@@ -475,13 +489,13 @@ export const WEAPONS = {
   lantern: {
     name: '灯笼', pair: 'censer', tags: ['yangyan'], evoName: '长明灯',
     evoDesc: '双层火莲疾速灼烧并刻印阳炎，亡魂爆裂、夜主六叠爆燃、照亮扩域',
-    evoMult: 1.85,
-    count: [1, 2, 2, 3, 3], dmg: [8, 10, 13, 16, 19], tick: 0.5,
-    orbitR: [62, 66, 70, 74, 78], hitR: 18, angSpeed: 3.0, knockback: 12,
+    evoMult: 1.88,
+    count: [2, 2, 3, 3, 4], dmg: [11, 14, 18, 22, 27], tick: 0.42,
+    orbitR: [62, 66, 70, 74, 78], hitR: 21, angSpeed: 3.1, knockback: 14,
     evo: {
       ringRadius: 115, innerLotusRadius: 64, tick: 0.25, ringTick: 0.25,
-      ringDmgMul: 0.65, innerLotusMul: 0.30, markDuration: 3.0,
-      burstRadius: 68, burstDmgMul: 1.30, bossStacks: 6, bossFlareDmgMul: 2.2, bossFlareRadius: 85,
+      ringDmgMul: 0.78, innerLotusMul: 0.42, markDuration: 3.0,
+      burstRadius: 68, burstDmgMul: 1.35, bossStacks: 6, bossFlareDmgMul: 2.3, bossFlareRadius: 85,
       lightBonusPct: 0.25,
     },
   },
@@ -500,11 +514,11 @@ export const WEAPONS = {
     name: '墨笔', pair: 'inkstone', tags: ['zhizha'], evoName: '泼墨山河',
     evoDesc: '周天泼墨横扫全屏，破空墨浪贯穿群祟并铺开镇邪墨河',
     evoMult: 1.95,
-    dmg: [20, 27, 34, 42, 50], spread: [90, 105, 120, 135, 150], radius: [95, 100, 106, 112, 118],
-    cd: [1.4, 1.35, 1.3, 1.25, 1.2], arcLife: 0.22, knockback: 105,
+    dmg: [24, 32, 41, 51, 62], spread: [105, 118, 132, 146, 160], radius: [100, 106, 112, 118, 125],
+    cd: [1.28, 1.22, 1.16, 1.10, 1.04], arcLife: 0.22, knockback: 110,
     evo: {
-      slashRadiusBonus: 22, arcLife: 0.32, waveSpeed: 480, waveRange: 360, waveRadius: 26, waveDmgMul: 0.78,
-      poolRadius: 78, poolLife: 2.8, poolTick: 0.40, poolDmgMul: 0.38,
+      slashRadiusBonus: 24, arcLife: 0.32, waveSpeed: 480, waveRange: 360, waveRadius: 28, waveDmgMul: 0.85,
+      poolRadius: 80, poolLife: 2.8, poolTick: 0.38, poolDmgMul: 0.45,
     },
   },
   coinsword: {
@@ -545,10 +559,10 @@ export const WEAPONS = {
   bell: {
     name: '铜铃', pair: 'redstring', tags: ['zhenhun'], evoName: '千铃引魂',
     evoDesc: '铃音三十二重裂变清群，孤立夜主承受四叠递增摄魂回响',
-    evoMult: 1.90,
-    bounces: [3, 4, 5, 6, 7], dmg: [11, 15, 19, 24, 29], cd: [1.5, 1.45, 1.4, 1.35, 1.3],
-    range: 235, chainRange: 155, chainLife: 0.25, knockback: 14,
-    evo: { forks: 2, maxHits: 32, echoHits: 4, echoStepPct: 0.15, echoDelay: 0.08 },
+    evoMult: 1.92,
+    bounces: [4, 5, 6, 7, 8], dmg: [14, 19, 24, 30, 37], cd: [1.4, 1.35, 1.3, 1.25, 1.2],
+    range: 245, chainRange: 165, chainLife: 0.25, knockback: 16,
+    evo: { forks: 2, maxHits: 32, echoHits: 4, echoStepPct: 0.16, echoDelay: 0.08 },
   },
   compass: {
     name: '罗盘', pair: 'soulwick', tags: ['daofa'], evoName: '天星定穴盘',
@@ -609,23 +623,23 @@ export const WEAPONS = {
   suohun_chain: {
     name: '无常锁魂链', pair: 'yinpai', tags: ['zhenhun'], evoName: '黑白无常夺魄索',
     evoDesc: '双链裂空贯穿破甲，强力拽聚群祟定身并引爆夺魄阴煞',
-    evoMult: 1.94,
-    count: [1, 1, 2, 2, 2], dmg: [19, 26, 34, 43, 53], length: [165, 180, 195, 210, 228],
-    cd: [1.85, 1.75, 1.65, 1.55, 1.45], width: 24, life: 0.28, pullForce: 155, stunDur: 0.40, knockback: 0,
+    evoMult: 1.96,
+    count: [1, 1, 2, 2, 2], dmg: [23, 31, 40, 50, 62], length: [175, 190, 205, 220, 238],
+    cd: [1.75, 1.65, 1.55, 1.45, 1.35], width: 28, life: 0.28, pullForce: 165, stunDur: 0.45, knockback: 0,
     evo: {
       bonusCount: 2, lengthMul: 1.15, widthMul: 1.25, pullForce: 225, stunDur: 0.75,
-      vulnDur: 3.5, vulnPct: 0.28, burstRadius: 72, burstDmgMul: 0.65,
+      vulnDur: 3.5, vulnPct: 0.28, burstRadius: 76, burstDmgMul: 0.72,
     },
   },
   zhinian_kite: {
     name: '纸鸢火鸦', pair: 'huoyao_pouch', tags: ['zhizha', 'yangyan'], evoName: '金乌焚天火鸦阵',
     evoDesc: '成群金乌火鸦俯冲轰炸并刻印阳炎，掠过之处铺开流火焚天径',
-    evoMult: 1.96,
-    count: [1, 2, 2, 3, 4], dmg: [18, 24, 31, 39, 48], radius: [48, 52, 56, 60, 66],
-    cd: [2.0, 1.88, 1.76, 1.64, 1.52], speed: 340, life: 1.8, r: 11, turnRate: 6.2, seekRange: 360, knockback: 95,
+    evoMult: 1.98,
+    count: [1, 2, 2, 3, 4], dmg: [22, 29, 37, 46, 56], radius: [54, 58, 63, 68, 74],
+    cd: [1.85, 1.74, 1.63, 1.52, 1.42], speed: 360, life: 1.85, r: 12, turnRate: 7.8, seekRange: 365, knockback: 95,
     evo: {
-      bonusCount: 3, speed: 410, radiusMul: 1.25, markDuration: 3.0,
-      trailInterval: 0.18, trailRadius: 42, trailLife: 1.8, trailTick: 0.38, trailDmgMul: 0.28,
+      bonusCount: 3, speed: 425, radiusMul: 1.25, markDuration: 3.0,
+      trailInterval: 0.16, trailRadius: 45, trailLife: 1.9, trailTick: 0.36, trailDmgMul: 0.36,
     },
   },
   nuo_drum: {

@@ -15,6 +15,7 @@ import { updateEnemies, flushSpawnQueue, compactEnemies, rebuildHash } from './e
 import { updateSpawner } from './spawner.js';
 import { updateProjectiles, processScheduled } from './projectiles.js';
 import { updatePickups, dropPickup } from './pickups.js';
+import { gainXp } from './xp.js';
 import { updateProps } from './props.js';
 import { updateUltimate, castUlt } from './ultimate.js';
 import {
@@ -215,6 +216,7 @@ export function createRun(rawOpts = {}) {
       comboTier: 0,
       dashes: 0,
       grazes: 0,
+      counters: 0,
       fusionsCount: 0,
       killsByType: {},
       ultsCast: 0,
@@ -536,6 +538,7 @@ export function stepRun(run, input = {}, dt = DT) {
   if (inp0 && inp0.interact && run.nearbyShrine && run.status === 'playing') {
     interactShrineImpl(run, run.nearbyShrine.id);
   }
+  if (run.player.xp >= run.player.xpNext) gainXp(run, 0);
   if (run.status === 'cleared') run._cleared = true;
   settleStatus(run);
   return run;
@@ -800,6 +803,7 @@ export function endRun(run, clearedArg) {
       maxCombo: 0,
       dashes: 0,
       grazes: 0,
+      counters: 0,
       fusionsCount: 0,
       damageByWeapon: {},
       topWeapon: null,
@@ -920,6 +924,7 @@ export function endRun(run, clearedArg) {
     maxCombo,
     dashes: Number.isFinite(st.dashes) && st.dashes > 0 ? Math.min(1e6, Math.floor(st.dashes)) : 0,
     grazes: Number.isFinite(st.grazes) && st.grazes > 0 ? Math.min(1e6, Math.floor(st.grazes)) : 0,
+    counters: Number.isFinite(st.counters) && st.counters > 0 ? Math.min(1e6, Math.floor(st.counters)) : 0,
     fusionsCount: Number.isFinite(st.fusionsCount) && st.fusionsCount > 0 ? Math.min(1e4, Math.floor(st.fusionsCount)) : 0,
     damageByWeapon: cleanDbw,
     topWeapon,
