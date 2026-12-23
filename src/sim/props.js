@@ -2,9 +2,10 @@
 // 按区块用「种子 + 区块坐标」散列确定性生成：同一种子、同一位置永远是同样的道具。
 // 只保留玩家周围 (2r+1)² 个区块的道具；打碎过的灯笼柱/河灯记在 run._brokenProps 里，不会重生。
 
-import { PROPS, PICKUPS, HAZARDS } from './balance.js';
+import { PROPS, PICKUPS, HAZARDS, COMBO_CONFIG, ULT } from './balance.js';
 import { Rng, mixSeed } from '../core/rng.js';
 import { dropPickup } from './pickups.js';
+import { recomputeMods } from './player.js';
 import { isRiverWater, riverChannelYAt, RIVER_GAP_Y, RIVER_HALF_W } from './maps.js';
 
 const ID_BASE = 1e9; // 道具 id 与实体 id 分开：1e9 + 区块编码 × 16 + 序号
@@ -95,13 +96,26 @@ export function chunkProps(seedNum, cx, cy, mapId = 'qingshi') {
   return out;
 }
 
-/** 触发街巷民俗机关（不消耗 run.rng，确定性结算） */
-export function triggerStreetHazard(run, pr) {
+/** 触发街巷民俗机关（不消耗 run.rng，确定性结算；支持火桶连环引爆增益、清铃疾步与敕符净弹） */
+export function triggerStreetHazard(run, pr, opts = null) {
   if (!pr || pr.hp <= 0) return;
   pr.hp = 0;
   run._brokenProps[pr.id] = true;
   run._propsDirty = true;
   const powMul = 1 + (run.mods?.hazardPowerPct || 0);
+  const chain = Math.max(0, Math.min(4, Math.floor(opts?.chain || 0)));
+
+  const p = run.player;
+  if (p && !p.downed && p.hp > 0) {
+    const ultGain = (HAZARDS.ultGain || 10) * (run.mods?.ultChargeMul || 1);
+    p.ult = Math.min(p.ultMax ?? ULT.max, (p.ult || 0) + ultGain);
+  }
+  if (run.stats && typeof run.stats === 'object') {
+    run.stats.hazards = (run.stats.hazards || 0) + 1;
+    if (run.stats.combo > 0) {
+      run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + (HAZARDS.comboExtend || 1.5));
+    }
+  }
 
   if (pr.kind === 'hazard_bell') {
     for (let i = 0; i < run.pickups.length; i++) {
@@ -110,6 +124,10 @@ export function triggerStreetHazard(run, pr) {
         pk.mag = true;
         pk.ms = Math.max(pk.ms || 0, PICKUPS.magnetStartSpeed * 2.2);
       }
+    }
+    if (p && !p.downed && p.hp > 0) {
+      p._bellHasteT = Math.max(p._bellHasteT || 0, HAZARDS.bellHasteDur || 3.5);
+      recomputeMods(run);
     }
     run.projectiles.push({
       id: run._nextId++,
@@ -127,13 +145,15 @@ export function triggerStreetHazard(run, pr) {
       life: 0.34,
       evolved: true,
     });
-    run.events.push({ type: 'hazardBell', x: pr.x, y: pr.y });
+    run.events.push({ type: 'hazardBell', x: pr.x, y: pr.y, hasteDur: HAZARDS.bellHasteDur || 3.5 });
     return;
   }
 
   if (pr.kind === 'hazard_barrel') {
-    const blastR = Math.round(HAZARDS.barrelBlastR * powMul);
-    const dmg = Math.round((HAZARDS.barrelDmgBase + HAZARDS.barrelDmgPerWatch * (run.watch || 1)) * powMul);
+    const chainDmgMul = Math.min(HAZARDS.chainMaxMul || 1.75, 1 + chain * (HAZARDS.chainDmgStep || 0.25));
+    const chainRadMul = Math.min(HAZARDS.chainMaxMul || 1.75, 1 + chain * (HAZARDS.chainRadiusStep || 0.14));
+    const blastR = Math.round(HAZARDS.barrelBlastR * powMul * chainRadMul);
+    const dmg = Math.round((HAZARDS.barrelDmgBase + HAZARDS.barrelDmgPerWatch * (run.watch || 1)) * powMul * chainDmgMul);
     if (Array.isArray(run._scheduled)) {
       run._scheduled.push({
         delay: 0,
@@ -142,15 +162,17 @@ export function triggerStreetHazard(run, pr) {
         y: pr.y,
         radius: blastR,
         dmg,
+        chain,
         ownerSlot: run.player?.slot || 0,
       });
     }
-    run.events.push({ type: 'hazardBarrel', x: pr.x, y: pr.y, radius: blastR });
+    run.events.push({ type: 'hazardBarrel', x: pr.x, y: pr.y, radius: blastR, chain });
     return;
   }
 
   if (pr.kind === 'hazard_seal') {
-    const waveR = Math.round(HAZARDS.sealWaveR * powMul);
+    const chainRadMul = Math.min(HAZARDS.chainMaxMul || 1.75, 1 + chain * (HAZARDS.chainRadiusStep || 0.14));
+    const waveR = Math.round(HAZARDS.sealWaveR * powMul * chainRadMul);
     if (Array.isArray(run._scheduled)) {
       run._scheduled.push({
         delay: 0,
@@ -161,10 +183,12 @@ export function triggerStreetHazard(run, pr) {
         stun: HAZARDS.sealStun,
         vulnDur: HAZARDS.sealVulnDur,
         vulnPct: HAZARDS.sealVulnPct,
+        clearBullets: HAZARDS.sealClearBullets || 10,
+        chain,
         ownerSlot: run.player?.slot || 0,
       });
     }
-    run.events.push({ type: 'hazardSeal', x: pr.x, y: pr.y, radius: waveR });
+    run.events.push({ type: 'hazardSeal', x: pr.x, y: pr.y, radius: waveR, chain });
   }
 }
 
@@ -221,13 +245,13 @@ export function updateProps(run) {
 }
 
 /** 范围伤害波及灯笼柱、漂浮河灯与街巷爆竹火桶/定魂敕符桩 */
-export function hitPropsCircle(run, x, y, r) {
+export function hitPropsCircle(run, x, y, r, opts = null) {
   for (const pr of run.props) {
     if (!isBreakableProp(pr) || pr.hp <= 0) continue;
     const rr = r + pr.r;
     if ((pr.x - x) ** 2 + (pr.y - y) ** 2 <= rr * rr) {
       if (pr.kind === 'hazard_bell') continue; // 招魂铃仅由玩家亲手触碰摇响，避免远处误触浪费吸魂时机
-      if (isStreetHazard(pr)) triggerStreetHazard(run, pr);
+      if (isStreetHazard(pr)) triggerStreetHazard(run, pr, opts);
       else breakProp(run, pr);
     }
   }

@@ -351,12 +351,24 @@ export function createFx(opts = {}) {
           }
           screen.push({ k: 'bloom', t: 0, life: 0.5, color: 'lantern', strength: 0.22 });
           break;
-        case 'hazardBarrel':
+        case 'hazardBarrel': {
+          const ch = Math.max(0, Math.min(4, Math.floor(e.chain || 0)));
           if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {
-            scraps(e.x, e.y - 12, 8, 'verm');
-            drops(e.x, e.y - 14, 10, 165, 'lantern');
+            scraps(e.x, e.y - 12, 8 + ch * 3, 'verm');
+            drops(e.x, e.y - 14, 10 + ch * 3, 165 + ch * 20, 'lantern');
           }
-          this.addShake(0.32);
+          this.addShake(0.32 + Math.min(0.24, ch * 0.09));
+          if (ch >= 1) {
+            this.addHitstop(0.028);
+            screen.push({ k: 'bloom', t: 0, life: 0.42, color: 'lantern', strength: 0.24 });
+          }
+          break;
+        }
+        case 'hazardBonus':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {
+            drops(e.x, e.y - 16, 10, 150, 'lantern');
+          }
+          screen.push({ k: 'bloom', t: 0, life: 0.45, color: 'lantern', strength: 0.20 });
           break;
         case 'hazardSeal':
           if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {

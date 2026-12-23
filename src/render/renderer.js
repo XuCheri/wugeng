@@ -271,13 +271,21 @@ export function createRenderer(canvas, opts = {}) {
           grazeRings.push({ x: e.x, y: e.y, t: 0, life: 0.32 });
         }
       } else if (e.type === 'counterBreak') {
-        dmg.addCallout('破招', e.x, (e.y || 0) - 10, clock);
+        dmg.addCallout('破招', e.x, (e.y || 0) - 10, clock, 'verm');
         if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
           if (counterRings.length >= 6) counterRings.shift();
           counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.36, boss: !!e.boss });
         }
+      } else if (e.type === 'hazardBarrel' && (e.chain || 0) >= 1) {
+        dmg.addCallout(`连爆×${e.chain + 1}`, e.x, (e.y || 0) - 14, clock, 'verm');
+      } else if (e.type === 'hazardBonus') {
+        dmg.addCallout('除岁', e.x, (e.y || 0) - 18, clock, 'lantern');
+      } else if (e.type === 'hazardBell') {
+        dmg.addCallout('疾步', e.x, (e.y || 0) - 14, clock, 'lantern');
+      } else if (e.type === 'hazardSeal') {
+        dmg.addCallout('镇弹', e.x, (e.y || 0) - 14, clock, 'verm');
       } else if (e.type === 'comboTierUp' && e.name) {
-        dmg.addCallout(e.name, e.x, (e.y || 0) - 18, clock);
+        dmg.addCallout(e.name, e.x, (e.y || 0) - 18, clock, 'lantern');
       }
       fx.onEvent(e);
     }

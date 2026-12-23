@@ -55,6 +55,7 @@ export function renderResult(root, opts) {
   if (s.dashes > 0) microParts.push(`踏罡 ${formatBig(s.dashes)}`);
   if (s.grazes > 0) microParts.push(`破煞 ${formatBig(s.grazes)}`);
   if (s.counters > 0) microParts.push(`破招 ${formatBig(s.counters)}`);
+  if (s.hazards > 0) microParts.push(`借阵 ${formatBig(s.hazards)}`);
   if (s.fusionsCount > 0) microParts.push(`合契 ${s.fusionsCount}`);
   let highlightBox = null;
   if (topW) {

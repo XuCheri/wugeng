@@ -4,7 +4,7 @@ import { makeCanvas, makeRng, brushStroke, roughRectPath, arcPoints, withMisreg,
 import { drawSeal, drawStamp, measureSeal } from './glyphs.js';
 import { drawIcon } from './icons.js';
 import { BOSS_NAMES } from './fx.js';
-import { MAX_WEAPONS, MAX_RELICS, MAIN_DURATION, COMBO_CONFIG, comboTierFor } from '../sim/balance.js';
+import { MAX_WEAPONS, MAX_RELICS, MAIN_DURATION, COMBO_CONFIG, BOSS_AI, HAZARDS, ULT, comboTierFor } from '../sim/balance.js';
 
 const TAU = Math.PI * 2;
 const WATCH_CN = ['', '一更', '二更', '三更', '四更', '五更', '天亮'];
@@ -521,6 +521,20 @@ export function createHud() {
           brushStroke(g, [[4, 12], [4 + L * 0.5, 11.2], [4 + L, 12.4]], 13, { color: VERM, seed: 21, dry: 0.45, taperIn: 0.1, taperOut: Math.min(0.4, 30 / Math.max(30, L)), startWidth: 0.85, endWidth: 0.3 });
         });
         withMisreg(ctx, () => ctx.drawImage(img, hpx - 4, by + 8, hpLen + 12, 24));
+        const bAi = BOSS_AI[run.boss.type];
+        if (bAi) {
+          const cuts = [bAi.phase2At, bAi.phase3At].filter((c) => typeof c === 'number' && c > 0.05 && c < 0.95);
+          for (let ci = 0; ci < cuts.length; ci++) {
+            const cutX = hpx + Math.round(hpLen * cuts[ci]);
+            const passed = bf <= cuts[ci];
+            ctx.fillStyle = passed ? inkA(0.32) : INK;
+            ctx.fillRect(cutX, by + 14, 2, 11);
+            if (!passed) {
+              ctx.fillStyle = PAPER;
+              ctx.fillRect(cutX + 2, by + 15, 1, 9);
+            }
+          }
+        }
         ctx.fillStyle = INK;
         ctx.textAlign = 'left';
         ctx.fillText(name, bx + 10, by + 21);
@@ -675,6 +689,47 @@ export function createHud() {
         ctx.strokeStyle = vermA(a);
         ctx.lineWidth = 1.5;
         ctx.strokeRect(hx - 7, hy - 7, hs + 14, hs + 14);
+      }
+
+      /* ---------- 左下血印右侧：限时战意/清铃状态小印（无增益时零占屏） ---------- */
+      const activeBuffs = [];
+      if ((p._bellHasteT || 0) > 0.05) {
+        activeBuffs.push({ tag: '铃', frac: Math.min(1, p._bellHasteT / (HAZARDS.bellHasteDur || 3.5)), col: LANTERN });
+      }
+      if ((run._ultFrenzyT || 0) > 0.05) {
+        activeBuffs.push({ tag: '雷', frac: Math.min(1, run._ultFrenzyT / 5), col: VERM });
+      }
+      if ((run._summonFrenzyT || 0) > 0.05) {
+        activeBuffs.push({ tag: '纸', frac: Math.min(1, run._summonFrenzyT / (ULT.mian?.frenzyT || 5)), col: VERM });
+      }
+      if ((run._nuoDanceT || 0) > 0.05) {
+        activeBuffs.push({ tag: '傩', frac: Math.min(1, run._nuoDanceT / (ULT.nuoxi?.danceT || 6)), col: VERM });
+      }
+      if ((run._wuseMaskT || 0) > 0.05) {
+        activeBuffs.push({ tag: '威', frac: Math.min(1, run._wuseMaskT / 5), col: LANTERN });
+      }
+      if (activeBuffs.length) {
+        const bw2 = 20;
+        const bh2 = 24;
+        const baseY2 = hy + hs - bh2;
+        for (let bi = 0; bi < activeBuffs.length; bi++) {
+          const bf2 = activeBuffs[bi];
+          const bx2 = hx + hs + 10 + bi * (bw2 + 4);
+          ctx.fillStyle = PAPER;
+          ctx.fillRect(bx2, baseY2, bw2, bh2);
+          ctx.strokeStyle = bf2.col === VERM ? VERM : INK;
+          ctx.lineWidth = 1.3;
+          ctx.strokeRect(bx2 + 0.5, baseY2 + 0.5, bw2 - 1, bh2 - 1);
+          ctx.font = `11px ${FONT_CN}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = bf2.col === VERM ? VERM : INK;
+          ctx.fillText(bf2.tag, bx2 + bw2 / 2, baseY2 + 10.5);
+          ctx.fillStyle = PAPER_SHADE;
+          ctx.fillRect(bx2 + 2, baseY2 + bh2 - 5, bw2 - 4, 3);
+          ctx.fillStyle = bf2.col;
+          ctx.fillRect(bx2 + 2, baseY2 + bh2 - 5, Math.max(1, Math.round((bw2 - 4) * bf2.frac)), 3);
+        }
       }
 
       /* ---------- 右下：更锣大招 ---------- */

@@ -303,10 +303,17 @@ export function createAudio() {
     },
     click(t, v, out) { return voices.woodblock(t, v * 0.7, out, 1100); },
     watch(t, v, out, n = 1) {
+      // 传统打更报时节奏（一慢接紧拍梆子 + 沉浑铜锣收尾）
       const k = Number.isFinite(n) ? Math.max(1, Math.min(5, Math.floor(n))) : 1;
-      for (let i = 0; i < k; i++) voices.woodblock(t + i * 0.32, v, out, 760);
-      voices.gong(t + k * 0.32 + 0.1, v * 0.7, out, 110);
-      return k * 0.32 + 3;
+      let cursor = 0;
+      voices.woodblock(t, v * 0.95, out, 740);
+      cursor += k === 1 ? 0.30 : 0.36;
+      for (let i = 1; i < k; i++) {
+        voices.woodblock(t + cursor, v * 0.85, out, 820 + (i % 2) * 50);
+        cursor += 0.19;
+      }
+      voices.gong(t + cursor + 0.08, v * 0.72, out, 108 + (k - 1) * 4);
+      return cursor + 3.0;
     },
 
     // ───────── 12 把武器专属开火合成音色 ─────────
@@ -563,20 +570,25 @@ export function createAudio() {
       return 2.6;
     },
     hazardBell(t, v, out) {
-      // 招魂铜铃：双层青铜清铃回荡
+      // 招魂铜铃：双层青铜清铃 + 疾步高音泛音回荡
       bell(t, 880, v * 0.7, out, 0.55);
-      bell(t + 0.065, 1318.51, v * 0.55, out, 0.48);
-      bell(t + 0.13, 1760, v * 0.42, out, 0.42);
-      return 0.6;
+      bell(t + 0.06, 1318.51, v * 0.58, out, 0.50);
+      bell(t + 0.12, 1760, v * 0.48, out, 0.45);
+      bell(t + 0.18, 2349.32, v * 0.32, out, 0.38);
+      return 0.66;
     },
-    hazardBarrel(t, v, out) {
-      // 爆竹火桶：浑厚火药轰鸣 + 连珠爆竹脆裂
-      osc('sine', 124, t, 0.22, v * 0.9, out, { a: 0.002, bend: 0.32 });
-      noise(t, 0.19, v * 0.8, out, { type: 'lowpass', freq: 1450, q: 0.9, sweepTo: 190 });
-      [0.02, 0.055, 0.09].forEach((dt, idx) => {
-        noise(t + dt, 0.045, v * (0.55 - idx * 0.08), out, { type: 'highpass', freq: 3100, q: 1.3 });
+    hazardBarrel(t, v, out, chainArg = 0) {
+      // 爆竹火桶：浑厚火药轰鸣 + 连珠爆竹脆裂（连环引爆音高递升）
+      const ch = Math.max(0, Math.min(3, Math.floor(Number(chainArg) || 0)));
+      const mul = 1 + ch * 0.14;
+      osc('sine', 124 * mul, t, 0.22, v * Math.min(1.15, 0.9 + ch * 0.08), out, { a: 0.002, bend: 0.32 });
+      noise(t, 0.19, v * 0.82, out, { type: 'lowpass', freq: Math.min(2600, 1450 * mul), q: 0.9, sweepTo: 190 });
+      const crackTimes = ch >= 1 ? [0.02, 0.05, 0.08, 0.115] : [0.02, 0.055, 0.09];
+      crackTimes.forEach((dt, idx) => {
+        noise(t + dt, 0.045, v * (0.58 - idx * 0.07), out, { type: 'highpass', freq: Math.min(4800, 3100 * mul), q: 1.3 });
       });
-      return 0.24;
+      if (ch >= 1) bell(t + 0.03, 587.33 * mul, v * 0.36, out, 0.24);
+      return 0.28;
     },
     hazardSeal(t, v, out) {
       // 定魂敕符桩：雷符叱咤 + 镇煞低鸣
@@ -682,7 +694,10 @@ export function createAudio() {
           play('hazardBell');
           break;
         case 'hazardBarrel':
-          play('hazardBarrel');
+          play('hazardBarrel', { arg: e.chain || 0 });
+          break;
+        case 'hazardBonus':
+          play('coin');
           break;
         case 'hazardSeal':
           play('hazardSeal');

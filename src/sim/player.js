@@ -1,7 +1,7 @@
 // 玩家：创建、属性汇总（法器 + 羁绊 + 命签 + 英雄 + 更房）、移动、受伤（含无敌帧与震退脉冲）与治疗。
 
 import {
-  PLAYER_BASE, DASH, COMBO_CONFIG, COUNTER_BREAK, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
+  PLAYER_BASE, DASH, COMBO_CONFIG, COUNTER_BREAK, HAZARDS, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
   xpForLevel, cooldownMul, damageTaken,
 } from './balance.js';
 import { relicTotals, relicCapstones } from './relics.js';
@@ -60,6 +60,7 @@ export function createPlayer(heroId, extra = {}) {
     dashDirY: -1,
     _grazeCd: 0,
     _dashBoostT: 0,
+    _bellHasteT: 0,
     _fivecoinsBuffT: 0,
     _altarMirrorT: 0,
     _folkRiceBonusHp: 0,
@@ -185,7 +186,7 @@ export function recomputeMods(run, opts = {}) {
     critChance: PLAYER_BASE.critChance + rel.critChance + ct.critChance + (meta.critChance || 0) + (hero.critChance || 0) + syn.critChance + bl.critChance + (rr ? rr.critChance : 0),
     critMult,
     xpMul: (1 + rel.xpPct + (meta.xpPct || 0) + bl.xpPct) * run.night.xpMul * (rr ? rr.xpMul : 1),
-    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + ct.pickupPct + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
+    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + ct.pickupPct + ((p._bellHasteT || 0) > 0 ? (HAZARDS.bellPickupPct || 0.35) : 0) + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
     ultChargeMul: 1 + (hero.ultChargePct || 0) + rel.ultChargePct + ct.ultChargePct + (rr ? rr.ultChargePct : 0),
     comboTier: ct.tier,
     ultCdRefund: rel.ultCdRefund,
@@ -248,11 +249,12 @@ export function recomputeMods(run, opts = {}) {
   const rawMaxHp = (PLAYER_BASE.maxHp + rel.maxHp + flatHpAdd + bl.bonusMaxHp) * (1 + (meta.maxHpPct || 0) + (hero.maxHpPct || 0)) * bl.maxHpMul * (rr ? rr.maxHpMul : 1);
   p.maxHp = Math.max(10, Math.round(rawMaxHp));
   const dashBoostPct = (p._dashBoostT || 0) > 0 ? DASH.strawshoesSpeedBonus : 0;
+  const bellSpeedPct = (p._bellHasteT || 0) > 0 ? (HAZARDS.bellSpeedPct || 0.16) : 0;
   const strawSpeedPct = strawCapeActive ? 0.12 : 0;
   p.speed = Math.max(
     40,
     PLAYER_BASE.speed
-      * (1 + rel.speedPct + dashBoostPct + strawSpeedPct + ct.speedPct + (hero.speedPct || 0) + (meta.speedPct || 0) + bl.speedPct)
+      * (1 + rel.speedPct + dashBoostPct + bellSpeedPct + strawSpeedPct + ct.speedPct + (hero.speedPct || 0) + (meta.speedPct || 0) + bl.speedPct)
       * (nuoDanceActive ? ULT.nuoxi.danceSpeedMul : 1)
       * (rr ? rr.playerSpeedMul : 1),
   );
@@ -290,6 +292,10 @@ export function updatePlayer(run, input, dt) {
   if (p._dashBoostT > 0) {
     p._dashBoostT = Math.max(0, p._dashBoostT - dt);
     if (p._dashBoostT === 0) recomputeMods(run);
+  }
+  if (p._bellHasteT > 0) {
+    p._bellHasteT = Math.max(0, p._bellHasteT - dt);
+    if (p._bellHasteT === 0) recomputeMods(run);
   }
   if (p._fivecoinsBuffT > 0) {
     p._fivecoinsBuffT = Math.max(0, p._fivecoinsBuffT - dt);

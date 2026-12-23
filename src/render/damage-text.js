@@ -1,6 +1,6 @@
 // damage-text.js —— 伤害数字：同一敌人 0.25 秒内合并；普通 = 小号墨字，暴击 = 朱红印章「盖」上去
 // formatCN / mergeHit / pruneTexts 为纯函数（Node 可测）。
-import { INK, LANTERN } from './palette.js';
+import { INK, VERM, PAPER, LANTERN } from './palette.js';
 import { drawSeal, drawStamp } from './glyphs.js';
 
 export const MERGE_WINDOW = 0.25;
@@ -98,7 +98,7 @@ export function createDamageTexts() {
       if (!hit || !(hit.amount > 0) || !Number.isFinite(hit.amount)) return;
       mergeHit(list, hit, now);
     },
-    addCallout(label, x, y, now) {
+    addCallout(label, x, y, now, tone = 'lantern') {
       if (!label || !Number.isFinite(x) || !Number.isFinite(y)) return;
       list.push({
         enemyId: null,
@@ -106,6 +106,7 @@ export function createDamageTexts() {
         y,
         amount: 1,
         label: String(label),
+        tone: tone || 'lantern',
         crit: true,
         born: now,
         last: now,
@@ -156,12 +157,16 @@ export function createDamageTexts() {
         ctx.save();
         ctx.globalAlpha *= fade;
         if (e.label) {
-          drawSeal(ctx, str, e.x + ox, y - 6, 13, LANTERN, 'center', 'outlined', 0.96);
+          const popK = Math.min(1, Math.max(0, age) / 0.085);
+          const popScale = 1.32 - 0.32 * popK;
+          const toneCol = e.tone === 'verm' ? VERM : e.tone === 'paper' ? PAPER : LANTERN;
+          drawSeal(ctx, str, e.x + ox, y - 6, Math.round(13 * popScale), toneCol, 'center', 'outlined', 0.98);
         } else if (e.crit) {
-          // 印章盖下：先放大后压实，略带旋转
+          // 印章盖下：先放大后压实，略带旋转；破千巨暴击进一步强化压印分量
+          const mega = e.amount >= 1000 ? 1.08 : 1;
           const k = Math.min(1, since / 0.09);
-          const scale = (since < 0.09 ? 1.7 - 0.8 * k : 0.9 + Math.min(0.1, (since - 0.09) * 1.2)) * crowdScale;
-          const size = Math.round(Math.min(17, 12 + Math.log10(e.amount + 1) * 0.9) * crowdScale);
+          const scale = (since < 0.09 ? 1.7 - 0.8 * k : 0.9 + Math.min(0.1, (since - 0.09) * 1.2)) * crowdScale * mega;
+          const size = Math.round(Math.min(18, (12 + (mega > 1 ? 1.2 : 0)) + Math.log10(e.amount + 1) * 0.9) * crowdScale);
           drawStamp(ctx, str, e.x + ox, y - 4, size, { rot: ((e.seed % 9) - 4) * 0.035, scale, seed: e.seed });
         } else {
           const pop = since < 0.06 ? 1.2 : 1;

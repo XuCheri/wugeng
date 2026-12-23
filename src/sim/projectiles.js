@@ -1,12 +1,12 @@
 // 弹体更新：移动、碰撞、持续场域、视觉寿命；以及延迟动作（连环莲花爆、阴火自爆、摄魂回响、天雷轰击等）。
 
 import { clearBulletsNear, weaponClearBullets } from './bullet-clear.js';
-import { WEAPONS, FX, ULT, GRAZE, COMBO_CONFIG } from './balance.js';
+import { WEAPONS, FX, ULT, GRAZE, COMBO_CONFIG, HAZARDS } from './balance.js';
 import { turnToward, fsin, fcos, fatan2 } from '../core/math.js';
 import { damageEnemy, damageCircle, knockback, applySlow, applyStun, applyVuln } from './combat.js';
 import { hurtPlayer, triggerBaguaCounterIfReady } from './player.js';
 import { hitPropsCircle, hitStreetHazardsCircle } from './props.js';
-import { dropPickup } from './pickups.js';
+import { dropPickup, dropXp } from './pickups.js';
 import { papermanDmg, getWeapon, sweepSoulbanner, emitFire, weaponAreaMul } from './weapons.js';
 import { withPlayerContext, hurtTargetPlayer, coopPartySize } from './coop.js';
 
@@ -345,18 +345,47 @@ export function processScheduled(run, dt) {
         break;
       }
 
-      case 'hazardBarrelBlast':
-        // 连环波及邻近爆竹火桶并重创群祟
-        hitPropsCircle(run, s.x, s.y, s.radius);
+      case 'hazardBarrelBlast': {
+        // 连环波及邻近爆竹火桶/敕符桩（递增链式威力）、重创群祟并留下爆竹余烬焦土池
+        const killsBefore = run.stats?.kills || 0;
+        const nextChain = (s.chain || 0) + 1;
+        hitPropsCircle(run, s.x, s.y, s.radius, { chain: nextChain });
         explode(run, s.x, s.y, s.radius, s.dmg, 'firecracker', {
           evolved: true,
           knock: 210,
           stun: 0.45,
           explosionKind: 'hazardBarrel',
         });
+        const emberR = Math.round(Math.max(46, (s.radius || 96) * 0.72));
+        run.projectiles.push({
+          id: run._nextId++,
+          kind: 'inkPool',
+          subKind: 'emberZone',
+          weaponId: 'firecracker',
+          ownerSlot,
+          evolved: true,
+          x: s.x,
+          y: s.y,
+          r: emberR,
+          radius: emberR,
+          angle: 0,
+          t: 0,
+          life: HAZARDS.barrelEmberLife || 3.0,
+          tick: HAZARDS.barrelEmberTick || 0.35,
+          _tickT: 0.22,
+          dmg: Math.max(8, Math.round((s.dmg || 85) * (HAZARDS.barrelEmberDmgMul || 0.22))),
+        });
+        const blastKills = (run.stats?.kills || 0) - killsBefore;
+        if (blastKills >= (HAZARDS.barrelBonusKills || 4)) {
+          dropPickup(run, 'coin', s.x - 10, s.y, HAZARDS.barrelBonusCoins || 8);
+          dropXp(run, s.x + 10, s.y, HAZARDS.barrelBonusXp || 6, 1);
+          run.events.push({ type: 'hazardBonus', x: s.x, y: s.y, kills: blastKills });
+        }
         break;
+      }
 
       case 'hazardSealWave': {
+        weaponClearBullets(run, s.x, s.y, s.radius, s.clearBullets || HAZARDS.sealClearBullets || 10);
         for (let k = 0; k < run.enemies.length; k++) {
           const e = run.enemies[k];
           if (e.dead) continue;

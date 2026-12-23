@@ -107,12 +107,112 @@ export function createRunUI(root, deps) {
   let shrineLabelEl = null;
   let shrineMounted = false;
   let lastShrineId = null;
-  let current = null;      // { type, close, el, sync? }
+  let current = null;      // { type, close, el, openedAt, sync?, onHotKey? }
   let hintEl = null;
   let inspectorEl = null;
   let inspectorPeeking = false;
+  let runKeyBound = false;
 
   const run = () => game.run;
+  const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+
+  function onRunKeydown(e) {
+    if (!hudMounted || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const key = e.key || '';
+    const lower = key.toLowerCase();
+
+    if (inspectorEl && inspectorEl.isConnected) {
+      if (key === 'Tab') {
+        e.preventDefault();
+        closeInspector();
+      }
+      return;
+    }
+
+    // 确认弹窗打开时交由弹窗处理
+    if (root && root.querySelectorAll('.veil').length > (current ? 1 : 0)) return;
+
+    if (!current) {
+      const r = run();
+      if (!r || r.status !== 'playing') return;
+      if (key === 'Escape' || lower === 'p' || key === 'Tab') {
+        e.preventDefault();
+        deps.audio?.play('click');
+        showPause();
+      }
+      return;
+    }
+
+    const elapsed = nowMs() - (current.openedAt || 0);
+    if (current.type === 'pause') {
+      if (key === 'Escape' || lower === 'p' || key === 'Tab') {
+        e.preventDefault();
+        closeCurrent();
+        game.resume();
+        syncHud(run());
+      }
+      return;
+    }
+
+    if (current.type === 'levelup') {
+      if (key === 'Tab') {
+        e.preventDefault();
+        deps.audio?.play('paper');
+        openInspector();
+        return;
+      }
+      if (elapsed >= 120 && (key === '1' || key === '2' || key === '3')) {
+        e.preventDefault();
+        current.onHotKey?.('pick', Number(key) - 1);
+        return;
+      }
+      if (elapsed >= 120 && lower === 'r') {
+        e.preventDefault();
+        current.onHotKey?.('reroll');
+      }
+      return;
+    }
+
+    if (current.type === 'chest') {
+      if (key === '1' || key === '2' || key === '3') {
+        const btns = current.el?.querySelectorAll('.chest-choice[role="radio"]');
+        const target = btns?.[Number(key) - 1];
+        if (target) {
+          e.preventDefault();
+          target.click();
+        }
+        return;
+      }
+      if (elapsed >= 200 && (key === 'Enter' || key === ' ')) {
+        const confirmBtn = current.el?.querySelector('[data-action="confirm-chest"]');
+        if (confirmBtn && !confirmBtn.disabled) {
+          e.preventDefault();
+          confirmBtn.click();
+        }
+      }
+      return;
+    }
+
+    if (current.type === 'shrine') {
+      if (elapsed >= 120 && (key === '1' || key === '2' || key === '3')) {
+        const optBtn = current.el?.querySelector(`[data-shrine-option="${Number(key) - 1}"]`);
+        if (optBtn && !optBtn.disabled) {
+          e.preventDefault();
+          optBtn.click();
+        }
+        return;
+      }
+      if (key === 'Escape') {
+        const dismissBtn = current.el?.querySelector('[data-action="dismiss-shrine"]');
+        if (dismissBtn) {
+          e.preventDefault();
+          dismissBtn.click();
+        }
+      }
+    }
+  }
 
   function onInspectorKeydown(e) {
     if (!inspectorEl || !inspectorEl.isConnected) return;
@@ -331,11 +431,19 @@ export function createRunUI(root, deps) {
     shrineMounted = false;
     lastShrineId = null;
     root.appendChild(hud);
+    if (!runKeyBound && typeof window !== 'undefined') {
+      window.addEventListener('keydown', onRunKeydown);
+      runKeyBound = true;
+    }
     syncHud(run());
   }
 
   function unmountHud() {
     hudMounted = false;
+    if (runKeyBound && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', onRunKeydown);
+      runKeyBound = false;
+    }
     hud?.remove();
     hud = null;
     shrineBtn?.remove();
@@ -380,7 +488,7 @@ export function createRunUI(root, deps) {
       cls: `veil--run overlay overlay--${type}${cls ? ' ' + cls : ''}`,
       attrs,
     });
-    current = { type, close: v.close, el: v.el };
+    current = { type, close: v.close, el: v.el, openedAt: nowMs() };
     if (hud) hud.hidden = true;
     syncHud(null);
     return v;
@@ -645,6 +753,7 @@ export function createRunUI(root, deps) {
           },
         },
         h('span', { class: 'qian__cap', 'aria-hidden': 'true' }),
+        h('span', { class: 'qian__key', 'aria-hidden': 'true' }, String(i + 1)),
         h('span', { class: 'qian__icon' }, cardIcon),
         h('span', { class: `qian__name${(d.name || '').length >= 5 ? ' is-long' : ''}` }, d.name),
         h('span', { class: 'qian__meta' }, lvBadge, schoolPills(d.tags)),
@@ -685,6 +794,22 @@ export function createRunUI(root, deps) {
         }));
       }
     }
+
+    current.onHotKey = (action, idx) => {
+      const rr = run();
+      if (!rr || rr.status !== 'levelup') return;
+      if (action === 'pick') {
+        const isCoopIndep = Boolean(rr._coopLockstep && Array.isArray(rr.coopChoicesBySlot));
+        const mySlot = isCoopIndep && Number.isInteger(rr._localSlot) ? rr._localSlot : 0;
+        const list = isCoopIndep ? (rr.coopChoicesBySlot[mySlot] || []) : (rr.choices || []);
+        if (idx >= 0 && idx < list.length) pick(idx);
+      } else if (action === 'reroll') {
+        if (rr._coopLockstep && Array.isArray(rr.coopChoicesBySlot)) return;
+        if (!sim.rerollChoices(rr)) { toast('签换完了'); return; }
+        deps.audio?.play('paper');
+        render(true);
+      }
+    };
 
     current.syncLevelUp = () => {
       const rr = run();
@@ -1136,6 +1261,10 @@ export function createRunUI(root, deps) {
     if (dashCnt > 0 || grazeCnt > 0 || counterCnt > 0) {
       statPairs.push(['踏罡 / 破煞 / 破招', `${dashCnt} / ${grazeCnt} / ${counterCnt}`]);
     }
+    const hazardCnt = r.stats?.hazards || 0;
+    if (hazardCnt > 0) {
+      statPairs.push(['借阵机关', `${hazardCnt} 处`]);
+    }
 
     // 阴阳合契谱（6 式双开光二合一腾槽实时进度）
     const fusionItems = FUSION_IDS.map((fid) => {
@@ -1199,6 +1328,7 @@ export function createRunUI(root, deps) {
       overflowRow,
       h('p', { class: 'pause-sec' }, '当前属性与加成'),
       statGrid,
+      h('p', { class: 'pause-keys' }, 'WASD 走位 · Shift 踏罡 · 空格 绝技 · 1-3 择签 · R 换签 · Tab 行囊 · Esc 暂停'),
       affixNote);
   }
 
