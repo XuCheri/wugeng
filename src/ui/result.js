@@ -147,6 +147,13 @@ export function renderResult(root, opts) {
         h('em', { class: 'result-loadout__lv' }, String(r.level || 1)));
       }),
     ];
+    const synTags = Array.isArray(s.synergies) ? s.synergies : [];
+    const harmTags = Array.isArray(s.harmonies) ? s.harmonies : [];
+    const synBar = (synTags.length || harmTags.length)
+      ? h('div', { class: 'result-synergies', 'aria-label': '本局流派羁绊与相生' },
+        synTags.map((a) => h('span', { class: 'result-synergy-pill' }, a.name || `${a.tag}${a.tier}`)),
+        harmTags.map((hm) => h('span', { class: 'result-synergy-pill is-harmony', title: hm.desc || '' }, `相生·${hm.name}`)))
+      : null;
     loadoutBox = h('div', { class: 'result-loadout', 'aria-label': '随身行囊' },
       h('div', { class: 'result-loadout__head' },
         h('span', {}, '随身行囊'),
@@ -155,7 +162,8 @@ export function renderResult(root, opts) {
           : evolvedWeapons.length
             ? `开光 ${evolvedWeapons.length} 件`
             : `${weapons.length} 兵刃 · ${relics.length} 法器`)),
-      h('div', { class: 'result-loadout__grid' }, items));
+      h('div', { class: 'result-loadout__grid' }, items),
+      synBar);
   }
 
   // 联机小队贡献榜与魁首 MVP 印章（F14）

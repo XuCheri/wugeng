@@ -3,7 +3,7 @@
 
 import {
   PLAYER_BASE, DAMAGE, ULT, PICKUPS, ENEMIES, ENEMY_AI, BOSS_AI, ELITE, ELITE_AFFIXES, WEAPONS, RELICS,
-  COMBO_CONFIG, COUNTER_BREAK, comboTierFor, enemyDmgScale, designMinutes,
+  COMBO_CONFIG, COUNTER_BREAK, HARMONY_TUNING, comboTierFor, enemyDmgScale, designMinutes,
 } from './balance.js';
 import { fsin, fcos } from '../core/math.js';
 import { dropXp, dropPickup } from './pickups.js';
@@ -245,12 +245,17 @@ export function damageEnemy(run, e, raw, weaponId, opts) {
   if (e.type === 'water_lurker' && e.submerged && !armorBreak) {
     dmg *= 1 - ENEMY_AI.water_lurker.submergeDr;
   }
+  const hadPaperArmor = e.paperArmor > 0;
   if (e.paperArmor > 0 && !(e.vulnT > 0) && !armorBreak) {
     dmg *= 1 - ELITE_AFFIXES.paper_armor.dmgReduce;
     e.paperArmor--;
   }
   if (armorBreak && e.paperArmor > 0) {
     e.paperArmor = 0;
+  }
+  if (hadPaperArmor && e.paperArmor === 0) {
+    applySlow(run, e, 0.45);
+    run.events.push({ type: 'armorBreak', x: e.x, y: e.y, enemyType: e.type, enemyId: e.id });
   }
 
   dmg = Number.isFinite(dmg) ? Math.min(1e9, Math.max(1, Math.round(dmg))) : 1e9;
@@ -377,6 +382,17 @@ export function damageEnemy(run, e, raw, weaponId, opts) {
         knock: 0,
       });
     }
+    if (m.leihuo && !(run._leihuoCd > 0)) {
+      const LH = HARMONY_TUNING.leihuo;
+      run._leihuoCd = LH.procCd;
+      const lr = LH.procRadius * m.areaMul;
+      damageCircle(run, e.x, e.y, lr, Math.max(8, LH.procDmgBase + LH.procDmgPerLv * (run.player?.level || 1)), 'talisman', {
+        noCrit: true,
+        noProc: true,
+        knock: 50,
+      });
+      run.events.push({ type: 'harmonyBurst', id: 'leihuo', x: e.x, y: e.y, radius: lr });
+    }
   }
 
   if (e.hp <= 0) killEnemy(run, e, opts);
@@ -491,6 +507,7 @@ export function killEnemy(run, e, opts) {
       if (p.soulBarrier < p.soulBarrierMax && run.time >= (sb._nextShieldAt || 0)) {
         p.soulBarrier++;
         sb._nextShieldAt = run.time + minGap;
+        run.events.push({ type: 'shieldGain', x: p.x, y: p.y, stacks: p.soulBarrier });
       }
     }
   }
@@ -499,6 +516,16 @@ export function killEnemy(run, e, opts) {
   if (run.mods?.hungryGhost && st.kills % BLESSING_TUNING.hungry_ghost.killEvery === 0) {
     const healed = healPlayer(run, BLESSING_TUNING.hungry_ghost.killHeal);
     if (healed > 0) run.events.push({ type: 'heal', amount: healed, source: 'hungry_ghost', x: p.x, y: p.y });
+  }
+
+  // 四门相生【纸魂相依】：每 55 杀凝魂回血
+  if (run.mods?.zhihun) {
+    run._zhihunKills = (run._zhihunKills || 0) + 1;
+    if (run._zhihunKills >= HARMONY_TUNING.zhihun.healEveryKills) {
+      run._zhihunKills -= HARMONY_TUNING.zhihun.healEveryKills;
+      const healed = healPlayer(run, HARMONY_TUNING.zhihun.healAmt);
+      if (healed > 0) run.events.push({ type: 'heal', amount: healed, source: 'zhihun', x: p.x, y: p.y });
+    }
   }
 
   // 掉落

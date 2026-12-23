@@ -539,9 +539,9 @@ export const WEAPONS = {
   coinsword: {
     name: '铜钱剑', pair: 'bagua', tags: ['daofa'], evoName: '七星剑阵',
     evoDesc: '北斗七剑索敌往返穿刺，每七剑引发星芒裂阵爆斩',
-    evoMult: 1.92,
-    dmg: [16, 21, 27, 33, 40], count: [1, 1, 2, 2, 2], cd: [1.8, 1.75, 1.7, 1.65, 1.6],
-    range: 225, speed: 380, r: 12, spreadAngle: 0.35, knockback: 28,
+    evoMult: 1.86,
+    dmg: [16, 21, 26, 32, 38], count: [1, 2, 2, 2, 3], cd: [1.62, 1.55, 1.48, 1.42, 1.36],
+    range: 225, speed: 380, r: 12, spreadAngle: 0.28, knockback: 28,
     evo: {
       swords: 7, seekRange: 315, speed: 460, range: 315,
       cleaveEvery: 7, cleaveRadius: 75, cleaveDmgMul: 1.35,
@@ -583,8 +583,8 @@ export const WEAPONS = {
     name: '罗盘', pair: 'soulwick', tags: ['daofa'], evoName: '天星定穴盘',
     evoDesc: '定穴磁阵强力牵引群祟并附破绽，收阵连爆两重天星余震',
     evoMult: 1.90,
-    dmg: [14, 18, 23, 29, 36], radius: [78, 84, 90, 96, 104], cd: [3.0, 2.85, 2.7, 2.55, 2.4],
-    count: [1, 1, 1, 1, 1], range: 265, fieldLife: 2.0, tick: 0.40, tickDmgMul: 0.42,
+    dmg: [14, 18, 23, 29, 36], radius: [78, 84, 90, 96, 104], cd: [2.75, 2.62, 2.50, 2.38, 2.25],
+    count: [1, 1, 1, 1, 1], range: 265, fieldLife: 2.0, tick: 0.36, tickDmgMul: 0.46,
     blastDmgMul: 1.35, pullForce: 115, knockback: 0,
     evo: {
       radiusMul: 1.18, fieldLife: 2.5, tick: 0.32, pullForce: 195, tickDmgMul: 0.50,
@@ -639,8 +639,8 @@ export const WEAPONS = {
     name: '无常锁魂链', pair: 'yinpai', tags: ['zhenhun'], evoName: '黑白无常夺魄索',
     evoDesc: '双链裂空贯穿破甲，强力拽聚群祟定身并引爆夺魄阴煞',
     evoMult: 1.96,
-    count: [1, 1, 2, 2, 2], dmg: [23, 31, 40, 50, 62], length: [175, 190, 205, 220, 238],
-    cd: [1.75, 1.65, 1.55, 1.45, 1.35], width: 28, life: 0.28, pullForce: 165, stunDur: 0.45, knockback: 0,
+    count: [1, 2, 2, 3, 3], dmg: [24, 32, 41, 51, 63], length: [182, 196, 210, 224, 240],
+    cd: [1.52, 1.45, 1.38, 1.30, 1.22], width: 34, life: 0.28, pullForce: 165, stunDur: 0.65, knockback: 0,
     evo: {
       bonusCount: 2, lengthMul: 1.15, widthMul: 1.25, pullForce: 225, stunDur: 0.75,
       vulnDur: 3.5, vulnPct: 0.28, burstRadius: 76, burstDmgMul: 0.72,
@@ -704,12 +704,12 @@ export const WEAPONS = {
   luopan_slip: {
     name: '风水飞签', pair: 'cinnabar_pen', tags: ['daofa'], evoName: '天罡定穴签',
     evoDesc: '金朱飞签疾速追踪连穿，三中同祟引爆定穴破脉震晕四邻',
-    evoMult: 1.90,
-    count: [2, 3, 3, 4, 5], dmg: [11, 15, 19, 24, 30], cd: [1.15, 1.08, 1.02, 0.96, 0.90],
+    evoMult: 1.85,
+    count: [2, 3, 3, 4, 5], dmg: [10, 13, 17, 21, 25], cd: [1.20, 1.13, 1.07, 1.01, 0.95],
     speed: 455, life: 1.55, r: 8, pierce: 1, turnRate: 10.5, seekRange: 330, knockback: 18,
     evo: {
       bonusCount: 3, speed: 525, pierce: 3, turnRate: 13.0,
-      acupointHits: 3, burstRadius: 58, burstDmgMul: 0.85, stunDur: 0.50, vulnDur: 2.6, vulnPct: 0.22,
+      acupointHits: 3, burstRadius: 58, burstDmgMul: 0.62, stunDur: 0.50, vulnDur: 2.6, vulnPct: 0.22,
     },
   },
   bamboo_pole: {
@@ -1158,6 +1158,44 @@ export function nightModifiers(level) {
   m.contactDmgMul *= 1 + NIGHT_DMG_GROWTH * lv;
   return m;
 }
+
+// 四门相生（跨流派合鸣：混搭多门器物即可激活额外属性与契合共鸣）
+export const HARMONY_TUNING = {
+  leihuo: {
+    id: 'leihuo',
+    name: '雷火相济',
+    requires: { daofa: 2, yangyan: 2 },
+    areaPct: 0.06,
+    cdr: 0.03,
+    procCd: 2.0,
+    procRadius: 48,
+    procDmgBase: 10,
+    procDmgPerLv: 1.5,
+    desc: '道法≥2 兼 阳炎≥2：范围 +6%、冷却 -3%，暴击额外引爆微芒雷火震波',
+  },
+  zhihun: {
+    id: 'zhihun',
+    name: '纸魂相依',
+    requires: { zhenhun: 2, zhizha: 2 },
+    armor: 1,
+    summonHastePct: 0.10,
+    controlDurPct: 0.10,
+    healEveryKills: 55,
+    healAmt: 4,
+    desc: '镇魂≥2 兼 纸扎≥2：护甲 +1、召唤攻速与控场时长 +10%，每 55 杀凝魂回血 4 点',
+  },
+  simen: {
+    id: 'simen',
+    name: '四门通玄',
+    requires: { zhenhun: 1, daofa: 1, zhizha: 1, yangyan: 1 },
+    dmgPct: 0.02,
+    critChance: 0.02,
+    pickupPct: 0.15,
+    ultChargePct: 0.12,
+    desc: '四门各执至少 1 件：全伤 +2%、暴击 +2%、拾取 +15%、攒气 +12%',
+  },
+};
+export const HARMONY_IDS = Object.keys(HARMONY_TUNING);
 
 // ───────────────────────── 更房（PLAN §4.6）─────────────────────────
 // 价格：PLAN 写的是 floor(60·ℓ^1.6)，但同时给出的表是 60/181/347/553/794（单项合计 1,935）。

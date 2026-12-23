@@ -2,9 +2,11 @@
 // 统计当前已拥有的武器与法器流派标签，激活 2 / 4 / 6 件阶梯效果（同门内各阶效果累加）。
 
 import { weaponClearBullets } from './bullet-clear.js';
-import { WEAPONS, RELICS, SCHOOL_TAG_IDS, SCHOOL_TAGS, DAMAGE, ENEMY_AI } from './balance.js';
+import { WEAPONS, RELICS, SCHOOL_TAG_IDS, SCHOOL_TAGS, DAMAGE, ENEMY_AI, HARMONY_TUNING, HARMONY_IDS } from './balance.js';
 import { fsin, fcos, fatan2 } from '../core/math.js';
 import { damageCircle } from './combat.js';
+
+export const HARMONIES = HARMONY_TUNING;
 
 const pct = (v) => Math.round(v * 100);
 const fmt = (v) => (Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString());
@@ -89,7 +91,31 @@ export function countSchoolItems(run) {
   return counts;
 }
 
-/** 计算当前羁绊计数与激活阶梯 */
+/** 计算当前激活的跨流派「四门相生」合鸣列表 */
+export function computeHarmonies(counts = {}) {
+  const active = [];
+  for (const id of HARMONY_IDS) {
+    const def = HARMONY_TUNING[id];
+    let ok = true;
+    for (const [tag, need] of Object.entries(def.requires)) {
+      if ((counts[tag] || 0) < need) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      active.push({
+        id: def.id,
+        name: def.name,
+        requires: def.requires,
+        desc: def.desc,
+      });
+    }
+  }
+  return active;
+}
+
+/** 计算当前羁绊计数、激活阶梯与跨流派四门相生合鸣 */
 export function computeSynergies(run) {
   const counts = countSchoolItems(run);
   const tiers = { zhenhun: 0, daofa: 0, zhizha: 0, yangyan: 0 };
@@ -112,13 +138,14 @@ export function computeSynergies(run) {
       });
     }
   }
-  return { counts, tiers, active };
+  const harmonies = computeHarmonies(counts);
+  return { counts, tiers, active, harmonies };
 }
 
-/** 同步 run.synergies，并在新阶梯首次达成时推送防刷屏 synergyUp 事件 */
+/** 同步 run.synergies，并在新阶梯或新相生首次达成时推送防刷屏事件 */
 export function syncSynergies(run, { emit = true } = {}) {
   const res = computeSynergies(run);
-  run.synergies = { counts: res.counts, active: res.active };
+  run.synergies = { counts: res.counts, active: res.active, harmonies: res.harmonies };
   if (!run._synergyMaxTier) {
     run._synergyMaxTier = { zhenhun: 0, daofa: 0, zhizha: 0, yangyan: 0 };
   }
@@ -136,7 +163,61 @@ export function syncSynergies(run, { emit = true } = {}) {
       }
     }
   }
+  if (!run._harmonyActive) run._harmonyActive = {};
+  for (const h of res.harmonies) {
+    if (!run._harmonyActive[h.id]) {
+      run._harmonyActive[h.id] = true;
+      if (emit) {
+        run.events.push({
+          type: 'harmonyUp',
+          id: h.id,
+          name: h.name,
+          x: run.player?.x || 0,
+          y: run.player?.y || 0,
+        });
+      }
+    }
+  }
   return res;
+}
+
+/** 把跨流派「四门相生」列表折算为累加属性与触发开关 */
+export function harmonyStatMods(harmonies = []) {
+  const m = {
+    areaPct: 0,
+    cdr: 0,
+    bonusArmor: 0,
+    summonHasteMul: 1,
+    controlDurMul: 1,
+    dmgPct: 0,
+    critChance: 0,
+    pickupPct: 0,
+    ultChargePct: 0,
+    leihuo: false,
+    zhihun: false,
+    simen: false,
+  };
+  if (!Array.isArray(harmonies)) return m;
+  for (const h of harmonies) {
+    const id = typeof h === 'string' ? h : h?.id;
+    if (id === 'leihuo') {
+      m.leihuo = true;
+      m.areaPct += HARMONY_TUNING.leihuo.areaPct;
+      m.cdr += HARMONY_TUNING.leihuo.cdr;
+    } else if (id === 'zhihun') {
+      m.zhihun = true;
+      m.bonusArmor += HARMONY_TUNING.zhihun.armor;
+      m.summonHasteMul *= 1 + HARMONY_TUNING.zhihun.summonHastePct;
+      m.controlDurMul *= 1 + HARMONY_TUNING.zhihun.controlDurPct;
+    } else if (id === 'simen') {
+      m.simen = true;
+      m.dmgPct += HARMONY_TUNING.simen.dmgPct;
+      m.critChance += HARMONY_TUNING.simen.critChance;
+      m.pickupPct += HARMONY_TUNING.simen.pickupPct;
+      m.ultChargePct += HARMONY_TUNING.simen.ultChargePct;
+    }
+  }
+  return m;
 }
 
 /** 把当前羁绊折算为累加属性与被动开关 */
@@ -211,6 +292,7 @@ export function synergyStatMods(syn) {
 /** 逐帧驱动羁绊主动周期效果（镇魂 6 件自动镇煞锣、纸扎 4 件剪纸成兵、道法掌心雷冷却） */
 export function updateSynergyRuntime(run, dt) {
   if (run._daofaThunderCd > 0) run._daofaThunderCd = Math.max(0, run._daofaThunderCd - dt);
+  if (run._leihuoCd > 0) run._leihuoCd = Math.max(0, run._leihuoCd - dt);
   const mods = run.mods;
   if (!mods) return;
   const p = run.player;

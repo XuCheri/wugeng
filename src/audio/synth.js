@@ -64,6 +64,7 @@ const SFX = {
   dash:           { gap: 0.08,  vol: 0.44 },
   graze:          { gap: 0.06,  vol: 0.48 },
   counterBreak:   { gap: 0.08,  vol: 0.56 },
+  armorBreak:     { gap: 0.09,  vol: 0.44 },
   wardBroken:     { gap: 0.14,  vol: 0.62 },
   comboTierUp:    { gap: 0.14,  vol: 0.54 },
   fusion:         { gap: 0.40,  vol: 0.86 },
@@ -74,6 +75,9 @@ const SFX = {
   wave:           { gap: 0.12,  vol: 0.50 },
   shrineActivate: { gap: 0.10,  vol: 0.54 },
   synergyUp:      { gap: 0.10,  vol: 0.50 },
+  harmonyUp:      { gap: 0.16,  vol: 0.56 },
+  harmonyBurst:   { gap: 0.22,  vol: 0.42 },
+  telegraph:      { gap: 0.22,  vol: 0.46 },
   blessingPick:   { gap: 0.08,  vol: 0.46 },
   warderSpawn:    { gap: 0.18,  vol: 0.62 },
   shieldBlock:    { gap: 0.05,  vol: 0.38 },
@@ -496,6 +500,42 @@ export function createAudio() {
       notes.forEach((s, i) => bell(t + i * 0.04, ROOT_HZ * 4 * Math.pow(2, s / 12), v * 0.45, out, 0.18));
       return 0.24;
     },
+    harmonyUp(t, v, out) {
+      // 四门相生：玉磬双叠和鸣 + 脆梆落印
+      voices.woodblock(t, v * 0.55, out, 1080);
+      [0, 7, 12, 16].forEach((s, i) => bell(t + 0.02 + i * 0.045, ROOT_HZ * 4 * Math.pow(2, s / 12), v * 0.48, out, 0.26));
+      return 0.34;
+    },
+    harmonyBurst(t, v, out) {
+      // 雷火相济暴击震波：清脆雷火星火
+      noise(t, 0.055, v * 0.48, out, { type: 'bandpass', freq: 2600, q: 1.6, sweepTo: 1100 });
+      bell(t + 0.01, 1318.51, v * 0.42, out, 0.16);
+      return 0.18;
+    },
+    armorBreak(t, v, out) {
+      // 纸甲碎裂：撕纸脆裂 + 破壳梆击
+      noise(t, 0.08, v * 0.58, out, { type: 'highpass', freq: 2400, q: 1.2, sweepTo: 4200 });
+      voices.woodblock(t + 0.015, v * 0.62, out, 1260);
+      osc('triangle', 520, t, 0.07, v * 0.38, out, { a: 0.001, bend: 0.58 });
+      return 0.12;
+    },
+    telegraph(t, v, out, kind = 'charge') {
+      if (kind === 'boss') {
+        voices.gong(t, v * 0.52, out, 146.83);
+        voices.woodblock(t + 0.03, v * 0.68, out, 980);
+        voices.woodblock(t + 0.10, v * 0.72, out, 1180);
+        return 0.24;
+      }
+      if (kind === 'fuse') {
+        noise(t, 0.06, v * 0.48, out, { type: 'highpass', freq: 3400, q: 1.8 });
+        voices.woodblock(t + 0.02, v * 0.60, out, 1440);
+        return 0.12;
+      }
+      // archer / charge：急促紧弦告警
+      osc('triangle', 740, t, 0.08, v * 0.38, out, { a: 0.002, bend: 1.24 });
+      voices.woodblock(t + 0.02, v * 0.52, out, 1120);
+      return 0.12;
+    },
     blessingPick(t, v, out, tier = 'auspicious') {
       voices.woodblock(t, v * 0.6, out, 980);
       voices.woodblock(t + 0.045, v * 0.65, out, 1140);
@@ -681,8 +721,20 @@ export function createAudio() {
         case 'counterBreak':
           play('counterBreak', { arg: !!e.boss });
           break;
+        case 'armorBreak':
+          play('armorBreak');
+          break;
         case 'wardBroken':
           play('wardBroken');
+          break;
+        case 'telegraph':
+          play('telegraph', { arg: e.kind });
+          break;
+        case 'harmonyUp':
+          play('harmonyUp');
+          break;
+        case 'harmonyBurst':
+          play('harmonyBurst');
           break;
         case 'comboTierUp':
           play('comboTierUp', { arg: e.tier || 1 });

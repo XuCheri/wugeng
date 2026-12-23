@@ -311,15 +311,35 @@ export function createHud() {
       }
     }
 
-    // 流派羁绊印章 + 命签/魂障简标（24×14 紧凑方印，零遮挡计时印与暂停键）
+    // 流派羁绊印章 + 四门相生印章 + 命签/魂障简标（24×14 紧凑方印，零遮挡计时印与暂停键）
     const activeSyns = run.synergies?.active || [];
+    const activeHarms = run.synergies?.harmonies || [];
     const blessingCount = run.blessings?.length || 0;
     const barrier = run.player?.soulBarrier || 0;
-    if (!activeSyns.length && !blessingCount && !barrier) return;
+    if (!activeSyns.length && !activeHarms.length && !blessingCount && !barrier) return;
 
     const badges = [];
     for (let i = 0; i < activeSyns.length; i++) {
       badges.push(synergyBadgeTile(activeSyns[i].tag, activeSyns[i].tier));
+    }
+    const HARM_SHORT = { leihuo: '雷火', zhihun: '纸魂', simen: '通玄' };
+    for (let i = 0; i < activeHarms.length; i++) {
+      const hid = activeHarms[i].id;
+      const lbl = HARM_SHORT[hid] || '相生';
+      badges.push(
+        cached(`hudhm|${hid}`, 26, 16, (g) => {
+          g.fillStyle = LANTERN;
+          g.fillRect(1, 1, 24, 14);
+          g.strokeStyle = VERM;
+          g.lineWidth = 1.2;
+          g.strokeRect(1.5, 1.5, 23, 13);
+          g.font = `9px ${FONT_CN}`;
+          g.fillStyle = VERM_DARK;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(lbl, 13, 8.5);
+        }),
+      );
     }
     if (blessingCount > 0) {
       badges.push(

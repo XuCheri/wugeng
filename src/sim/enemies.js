@@ -552,6 +552,7 @@ export function updateEnemies(run, dt) {
             e.dy = ty;
             e.angle = fatan2(ty, tx);
             setTelegraph(e, AG.telegraphLen, AG.telegraphWidth, 0.02);
+            run.events.push({ type: 'telegraph', kind: 'archer', boss: false, x: e.x, y: e.y, enemyId: e.id });
             spd = 0;
           }
         }
@@ -581,6 +582,7 @@ export function updateEnemies(run, dt) {
           e.stateT = FC.fuseTime;
           e.fuseTotal = FC.fuseTime;
           e.fuseRadius = FC.blastRadius;
+          run.events.push({ type: 'telegraph', kind: 'fuse', boss: false, x: e.x, y: e.y, enemyId: e.id });
           spd = 0;
         }
       } else if (e.type === 'shaman') {
@@ -699,6 +701,7 @@ export function updateEnemies(run, dt) {
             e.dy = ry / rl;
             e.angle = fatan2(e.dy, e.dx);
             setTelegraph(e, telLen, telWid, 0.03);
+            run.events.push({ type: 'telegraph', kind: 'charge', boss: false, x: e.x, y: e.y, enemyId: e.id });
             spd = 0;
           }
         }

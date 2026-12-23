@@ -183,6 +183,7 @@ export function createRenderer(canvas, opts = {}) {
   let frameNo = 0;
   let paperPattern = null;
   let washPattern = null;
+  let evoGlowCanvas = null;
   let darkCanvas = null;
   let darkCtx = null;
   const DARK_DOWN = 4;
@@ -275,6 +276,31 @@ export function createRenderer(canvas, opts = {}) {
         if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
           if (counterRings.length >= 6) counterRings.shift();
           counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.36, boss: !!e.boss });
+        }
+      } else if (e.type === 'armorBreak') {
+        dmg.addCallout('碎甲', e.x, (e.y || 0) - 10, clock, 'verm');
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (counterRings.length >= 6) counterRings.shift();
+          counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.28, boss: false });
+        }
+      } else if (e.type === 'wardBroken') {
+        dmg.addCallout('破阵', e.x, (e.y || 0) - 24, clock, 'verm');
+      } else if (e.type === 'heal' && e.amount >= 1) {
+        dmg.addCallout(`+${Math.round(e.amount)}`, e.x, (e.y || 0) - 20, clock, 'lantern');
+      } else if (e.type === 'shieldGain') {
+        dmg.addCallout('凝障', e.x, (e.y || 0) - 22, clock, 'paper');
+      } else if (e.type === 'shieldBlock') {
+        dmg.addCallout('挡煞', e.x, (e.y || 0) - 18, clock, 'lantern');
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (grazeRings.length >= 6) grazeRings.shift();
+          grazeRings.push({ x: e.x, y: e.y, t: 0, life: 0.30 });
+        }
+      } else if (e.type === 'harmonyUp' && e.name) {
+        dmg.addCallout(e.name, e.x, (e.y || 0) - 26, clock, 'lantern');
+      } else if (e.type === 'harmonyBurst') {
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (counterRings.length >= 6) counterRings.shift();
+          counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.28, boss: false });
         }
       } else if (e.type === 'hazardBarrel' && (e.chain || 0) >= 1) {
         dmg.addCallout(`连爆×${e.chain + 1}`, e.x, (e.y || 0) - 14, clock, 'verm');
@@ -657,19 +683,26 @@ export function createRenderer(canvas, opts = {}) {
     if (p.invulnT > 0 && !(p.dashT > 0)) alpha *= 0.55 + 0.45 * (Math.sin(clock * 30) > 0 ? 1 : 0.3);
     if (run.status === 'dead') alpha *= 0.5;
 
-    // 开光常驻脚底朱砂八卦法环（T1-F11-02；神兵渐多时主动收敛透明度避免遮眼）
+    // 开光常驻脚底朱砂八卦法环（预烘焙径向光晕缓存，零逐帧渐变分配）
     if (evoCount > 0) {
       const auraFade = evoCount >= 3 ? 0.46 : evoCount >= 2 ? 0.58 : 0.88;
       const pulse = 0.94 + 0.06 * Math.sin(clock * 4.2);
+      if (!evoGlowCanvas) {
+        const gc = makeCanvas(96, 96);
+        const gg = gc.getContext('2d');
+        const grd = gg.createRadialGradient(48, 48, 10, 48, 48, 44);
+        grd.addColorStop(0, lanternA(0.24));
+        grd.addColorStop(0.68, vermA(0.22));
+        grd.addColorStop(1, vermA(0));
+        gg.fillStyle = grd;
+        gg.beginPath();
+        gg.arc(48, 48, 44, 0, TAU);
+        gg.fill();
+        evoGlowCanvas = gc;
+      }
       ctx.save();
-      const grd = ctx.createRadialGradient(x, y + 2, 10, x, y + 2, 44);
-      grd.addColorStop(0, lanternA(0.2 * auraFade * alpha));
-      grd.addColorStop(0.68, vermA(0.18 * auraFade * alpha));
-      grd.addColorStop(1, vermA(0));
-      ctx.fillStyle = grd;
-      ctx.beginPath();
-      ctx.arc(x, y + 2, 44, 0, TAU);
-      ctx.fill();
+      ctx.globalAlpha *= Math.min(1, auraFade * alpha);
+      ctx.drawImage(evoGlowCanvas, x - 48, y + 2 - 48);
       ctx.restore();
 
       const auraSpr = baguaArraySprite('awakened');

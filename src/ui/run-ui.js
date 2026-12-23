@@ -12,7 +12,7 @@ import { icon } from './icons.js';
 import { settingsBody } from './settings.js';
 import { confirmDialog } from './dialogs.js';
 import { canShowRerollAd, canShowReviveAd } from '../ads/ad-policy.js';
-import { MAX_WEAPONS, MAX_RELICS, MAX_WEAPON_LEVEL, PLAYER_BASE, RELIC_CAPSTONES, comboTierFor } from '../sim/balance.js';
+import { MAX_WEAPONS, MAX_RELICS, MAX_WEAPON_LEVEL, PLAYER_BASE, RELIC_CAPSTONES, HARMONY_TUNING, HARMONY_IDS, comboTierFor } from '../sim/balance.js';
 import { FUSIONS, FUSION_IDS } from '../sim/fusions.js';
 import { BOSS_NAMES, BOSS_EPITHETS } from '../render/fx.js';
 
@@ -45,6 +45,31 @@ function findFusionProspect(r, weaponId) {
   return null;
 }
 
+function findHarmonyProspect(counts, tags, activeHarmonies = []) {
+  if (!tags || !tags.length) return null;
+  const activeSet = new Set(activeHarmonies.map((h) => h.id));
+  for (const hid of HARMONY_IDS) {
+    if (activeSet.has(hid)) continue;
+    const h = HARMONY_TUNING[hid];
+    let misses = 0;
+    let coveredByPick = false;
+    for (const [t, need] of Object.entries(h.requires)) {
+      const cur = counts[t] || 0;
+      if (cur < need) {
+        const after = cur + (tags.includes(t) ? 1 : 0);
+        if (after < need) {
+          misses = 99;
+          break;
+        }
+        misses += need - cur;
+        if (tags.includes(t)) coveredByPick = true;
+      }
+    }
+    if (coveredByPick && misses === 1) return h;
+  }
+  return null;
+}
+
 function computeCardHint(r, c, d) {
   if (!r || !c) return '';
   if (d.kind === 'blessing') return d.evolveHint || '不占兵刃法器栏位';
@@ -59,6 +84,7 @@ function computeCardHint(r, c, d) {
     return `可开光 · 供盒敕封「${targetName}」`;
   }
   const counts = r.synergies?.counts || {};
+  const harmonies = r.synergies?.harmonies || [];
   if (c.kind === 'weapon') {
     if (fp) {
       return `可合契 · 与「${fp.partnerName}」双开光成「${fp.fusion.name}」（腾1槽）`;
@@ -66,12 +92,14 @@ function computeCardHint(r, c, d) {
     const pair = weaponPairRelic(c.id);
     const hasPair = pair && (r.relics || []).some((x) => x.id === pair);
     const tags = d.tags || weaponTags(c.id);
+    const hp = !c.owned && findHarmonyProspect(counts, tags, harmonies);
     let bestTag = tags[0] || '';
     let bestCnt = bestTag ? (counts[bestTag] || 0) : 0;
     for (const t of tags) {
       if ((counts[t] || 0) > bestCnt) { bestTag = t; bestCnt = counts[t] || 0; }
     }
     if (hasPair) return `本命「${relicName(pair)}」已配 · 伍级开光`;
+    if (hp) return `即启相生【${hp.name}】`;
     if (bestCnt >= 2) return `流派共鸣 · ${schoolName(bestTag)} ${bestCnt}/3`;
     if (pair) return `配「${relicName(pair)}」或同门三器开光`;
     return '';
@@ -80,12 +108,14 @@ function computeCardHint(r, c, d) {
     const pair = pairOf(c.id);
     const hasPairW = pair && (r.weapons || []).some((w) => w.id === pair && !w.evolved);
     const tags = d.tags || relicTags(c.id);
+    const hp = !c.owned && findHarmonyProspect(counts, tags, harmonies);
     let bestTag = tags[0] || '';
     let bestCnt = bestTag ? (counts[bestTag] || 0) : 0;
     for (const t of tags) {
       if ((counts[t] || 0) > bestCnt) { bestTag = t; bestCnt = counts[t] || 0; }
     }
     if (hasPairW) return `本命配「${weaponName(pair)}」增伤 +18%`;
+    if (hp) return `即启相生【${hp.name}】`;
     if (c.level >= 5) return '满阶法器 · 助满级兵刃开光';
     if (bestCnt >= 1) return `流派共鸣 · ${schoolName(bestTag)} ${bestCnt}/3`;
   }
@@ -1185,6 +1215,7 @@ export function createRunUI(root, deps) {
     // 四门流派羁绊
     const synCounts = r.synergies?.counts || {};
     const synActive = r.synergies?.active || [];
+    const synHarmonies = r.synergies?.harmonies || [];
     const synCountBar = h('div', { class: 'synergy-counts' },
       SCHOOL_TAG_IDS.map((tag) => {
         const cnt = synCounts[tag] || 0;
@@ -1205,7 +1236,17 @@ export function createRunUI(root, deps) {
         h('b', {}, act.name)),
       h('p', { class: 'synergy-row__desc' }, act.summary)))
       : [h('p', { class: 'pause-empty muted' }, '凑齐同门 2 / 4 / 6 件器物激活流派羁绊')];
-    const synergiesBox = h('div', { class: 'pause-synergies' }, synCountBar, ...synList);
+    const harmRows = synHarmonies.length
+      ? synHarmonies.map((hm) => h('div', {
+        class: 'synergy-row harmony-row',
+        dataset: { harmony: hm.id },
+      },
+      h('div', { class: 'synergy-row__head' },
+        h('i', { class: 'stamp stamp--xs' }, '生'),
+        h('b', {}, hm.name)),
+      h('p', { class: 'synergy-row__desc' }, hm.desc)))
+      : [h('p', { class: 'pause-empty muted' }, '兼修多门可启【四门相生】：雷火相济 · 纸魂相依 · 四门通玄')];
+    const synergiesBox = h('div', { class: 'pause-synergies' }, synCountBar, ...synList, ...harmRows);
 
     // 守夜命签
     const blessingEntries = r.blessings || [];

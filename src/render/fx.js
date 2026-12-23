@@ -329,6 +329,23 @@ export function createFx(opts = {}) {
           this.addShake(e.boss ? 0.36 : 0.22);
           screen.push({ k: 'bloom', t: 0, life: 0.42, color: 'lantern', strength: 0.24 });
           break;
+        case 'armorBreak':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
+            scraps(e.x, e.y - 10, low ? 3 : 6, 'paper');
+            drops(e.x, e.y - 8, low ? 3 : 7, 145, 'verm');
+          }
+          this.addHitstop(0.02);
+          this.addShake(0.16);
+          break;
+        case 'wardBroken':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
+            scraps(e.x, e.y - 14, low ? 5 : 10, 'verm');
+            drops(e.x, e.y - 12, low ? 5 : 12, 195, 'lantern');
+          }
+          this.addHitstop(0.045);
+          this.addShake(0.42);
+          screen.push({ k: 'bloom', t: 0, life: 0.56, color: 'verm', strength: 0.30 });
+          break;
         case 'comboTierUp':
           if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
             drops(e.x, e.y - 10, low ? 4 : 9, 155, 'verm');
@@ -393,6 +410,17 @@ export function createFx(opts = {}) {
           break;
         case 'synergyUp':
           screen.push({ k: 'bloom', t: 0, life: 0.6, color: 'verm', strength: 0.24 });
+          break;
+        case 'harmonyUp':
+          screen.push({ k: 'bloom', t: 0, life: 0.72, color: 'lantern', strength: 0.30 });
+          this.addShake(0.18);
+          break;
+        case 'harmonyBurst':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
+            drops(e.x, e.y - 8, low ? 3 : 8, 160, 'lantern');
+            drops(e.x, e.y - 8, low ? 2 : 5, 135, 'verm');
+          }
+          this.addShake(0.14);
           break;
         case 'shrineActivate':
           if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {

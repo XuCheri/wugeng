@@ -623,7 +623,7 @@ function updateCoinsword(run, w, dt) {
   } else {
     const spd = def.speed * run.mods.durMul;
     const n = wstat('coinsword', 'count', w.level) + run.mods.amount;
-    const t = run._sys.hash.nearest(p.x, p.y, def.range * 1.5, run._sys.scratchW, (e) => !e.dead);
+    const t = findPriorityTarget(run, p.x, p.y, def.range * 1.5, run._sys.scratchW);
     const base = t ? fatan2(t.y - p.y, t.x - p.x) : fatan2(p.facingY, p.facingX);
     for (let i = 0; i < n; i++) {
       const a = base + (i - (n - 1) / 2) * def.spreadAngle;

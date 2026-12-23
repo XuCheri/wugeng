@@ -135,6 +135,7 @@ function horse(run, e, dt, tx, ty) {
         e._charges = 0;
         lockCharge(e, tx, ty);
         setTelegraph(e, telLen, telWid, 0.02);
+        run.events.push({ type: 'telegraph', kind: 'boss', boss: true, x: e.x, y: e.y, enemyId: e.id });
       }
       break;
     case 'windup': {
@@ -271,6 +272,7 @@ function youshen(run, e, dt, tx, ty, d) {
         e.stateT = Y.lungeWindup;
         lockCharge(e, tx, ty);
         setTelegraph(e, telLen, telWid, 0.02);
+        run.events.push({ type: 'telegraph', kind: 'boss', boss: true, x: e.x, y: e.y, enemyId: e.id });
       }
     }
   }
@@ -341,6 +343,7 @@ function heboWedding(run, e, dt, tx, ty) {
           e._charges = 0;
           lockCharge(e, tx, ty);
           setTelegraph(e, telLen, telWid, 0.03);
+          run.events.push({ type: 'telegraph', kind: 'boss', boss: true, x: e.x, y: e.y, enemyId: e.id });
         }
         break;
       case 'windup': {

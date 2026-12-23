@@ -2283,6 +2283,30 @@ p { margin: 0; }
 .synergy-row__head b, .blessing-row__head b { font-weight: 400; }
 .blessing-row__stacks { font-size: 11.5px; color: var(--verm-dark); margin-left: auto; }
 .synergy-row__desc, .blessing-row__desc { margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: var(--ink-80); }
+.harmony-row {
+  background: var(--lantern-14);
+  box-shadow: inset 0 0 0 1px var(--verm);
+}
+.result-synergies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--ink-15);
+}
+.result-synergy-pill {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 2px 6px;
+  color: var(--verm-dark);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink-25);
+}
+.result-synergy-pill.is-harmony {
+  background: var(--lantern-14);
+  box-shadow: inset 0 0 0 1px var(--verm);
+}
 .pause-empty { font-size: 11.5px; text-align: center; padding: 3px 0; }
 
 .pause-overflow {

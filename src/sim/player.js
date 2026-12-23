@@ -5,7 +5,7 @@ import {
   xpForLevel, cooldownMul, damageTaken,
 } from './balance.js';
 import { relicTotals, relicCapstones } from './relics.js';
-import { syncSynergies, synergyStatMods } from './synergies.js';
+import { syncSynergies, synergyStatMods, harmonyStatMods } from './synergies.js';
 import { computeBlessingMods, BLESSING_TUNING } from './blessings.js';
 import { terrainMoveMul, isRiverWater } from './maps.js';
 import { clamp } from '../core/math.js';
@@ -123,6 +123,7 @@ export function recomputeMods(run, opts = {}) {
   const capstones = relicCapstones(run.relics);
   const synRes = syncSynergies(run, { emit: opts.emit !== undefined ? opts.emit : !run._initializing });
   const syn = synergyStatMods(synRes);
+  const harm = harmonyStatMods(synRes.harmonies);
   const bl = computeBlessingMods(run);
   const activeHeroId = run.player?.heroId || run.heroId;
   const hero = (typeof activeHeroId === 'string' && Object.hasOwn(HEROES, activeHeroId) ? HEROES[activeHeroId]?.mods : null) || {};
@@ -153,7 +154,7 @@ export function recomputeMods(run, opts = {}) {
     (rr ? rr.critDmg : 0) +
     (frenzyActive ? BLESSING_TUNING.thunder_decree.frenzyCritDmg * bl.thunderDecreeStacks : 0);
 
-  const cdrTotal = rel.cdr + (hero.cdr || 0) + syn.cdr + bl.cdr + (rr ? rr.cdr : 0);
+  const cdrTotal = rel.cdr + (hero.cdr || 0) + syn.cdr + harm.cdr + bl.cdr + (rr ? rr.cdr : 0);
   let cdMulFinal = cooldownMul(cdrTotal, cooldownFloor);
   if (frenzyActive && bl.thunderDecreeStacks > 0) {
     cdMulFinal = Math.max(BLESSING_TUNING.thunder_decree.frenzyCdFloor, cdMulFinal * BLESSING_TUNING.thunder_decree.frenzyCdMul);
@@ -172,22 +173,22 @@ export function recomputeMods(run, opts = {}) {
   const ct = comboTierFor(run.stats?.combo || 0);
 
   const mods = {
-    dmgPct: rel.dmgPct + (hero.dmgPct || 0) + waveDmgBonus + slayerBonus + wuseDmgBonus + ct.dmgPct + (meta.dmgPct || 0) + bl.dmgPct + (rr ? rr.dmgPct : 0),
+    dmgPct: rel.dmgPct + (hero.dmgPct || 0) + waveDmgBonus + slayerBonus + wuseDmgBonus + ct.dmgPct + harm.dmgPct + (meta.dmgPct || 0) + bl.dmgPct + (rr ? rr.dmgPct : 0),
     summonDmgPct: (hero.summonDmgPct || 0) + syn.summonDmgPct,
     zhizhaDmgPct: syn.zhizhaDmgPct,
-    summonHasteMul: syn.summonHasteMul * (summonFrenzyActive ? ULT.mian.frenzyMul : 1),
+    summonHasteMul: syn.summonHasteMul * harm.summonHasteMul * (summonFrenzyActive ? ULT.mian.frenzyMul : 1),
     cdr: cdrTotal,
     cooldownFloor,
     cdMul: cdMulFinal,
-    areaMul: softAreaMul(1 + rel.areaPct + (hero.areaPct || 0) + waveAreaBonus + wuseAreaBonus + syn.areaPct + bl.areaPct + (rr ? rr.areaPct : 0)),
+    areaMul: softAreaMul(1 + rel.areaPct + (hero.areaPct || 0) + waveAreaBonus + wuseAreaBonus + syn.areaPct + harm.areaPct + bl.areaPct + (rr ? rr.areaPct : 0)),
     durMul: Math.max(0.4, 1 + rel.durPct + (meta.durPct || 0) + (hero.durPct || 0) + syn.durPct),
     amount: rel.amount + syn.amount + bl.amount + (rr ? rr.amount : 0),
     bonusPierce: (rel.bonusPierce || 0) + (meta.bonusPierce || 0) + syn.bonusPierce,
-    critChance: PLAYER_BASE.critChance + rel.critChance + ct.critChance + (meta.critChance || 0) + (hero.critChance || 0) + syn.critChance + bl.critChance + (rr ? rr.critChance : 0),
+    critChance: PLAYER_BASE.critChance + rel.critChance + ct.critChance + harm.critChance + (meta.critChance || 0) + (hero.critChance || 0) + syn.critChance + bl.critChance + (rr ? rr.critChance : 0),
     critMult,
     xpMul: (1 + rel.xpPct + (meta.xpPct || 0) + bl.xpPct) * run.night.xpMul * (rr ? rr.xpMul : 1),
-    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + ct.pickupPct + ((p._bellHasteT || 0) > 0 ? (HAZARDS.bellPickupPct || 0.35) : 0) + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
-    ultChargeMul: 1 + (hero.ultChargePct || 0) + rel.ultChargePct + ct.ultChargePct + (rr ? rr.ultChargePct : 0),
+    pickupRange: PLAYER_BASE.pickupRange * (1 + rel.pickupPct + ct.pickupPct + harm.pickupPct + ((p._bellHasteT || 0) > 0 ? (HAZARDS.bellPickupPct || 0.35) : 0) + (meta.pickupPct || 0) + bl.pickupPct + (rr ? rr.pickupPct : 0)),
+    ultChargeMul: 1 + (hero.ultChargePct || 0) + rel.ultChargePct + ct.ultChargePct + harm.ultChargePct + (rr ? rr.ultChargePct : 0),
     comboTier: ct.tier,
     ultCdRefund: rel.ultCdRefund,
     lightMul,
@@ -200,7 +201,7 @@ export function recomputeMods(run, opts = {}) {
     spawnRateMul: bl.spawnRateMul * (rr ? rr.spawnRateMul : 1),
     eliteChanceMul: bl.eliteChanceMul * (rr ? rr.eliteChanceMul : 1),
     knockbackMul: syn.knockbackMul * bl.knockbackMul * (1 + (meta.knockbackPct || 0)),
-    controlDurMul: syn.controlDurMul * (1 + (rel.controlDurPct || 0)),
+    controlDurMul: syn.controlDurMul * harm.controlDurMul * (1 + (rel.controlDurPct || 0)),
     takenDmgMul: bl.takenDmgMul,
     bulletDmgReduct: meta.bulletDmgReduct || 0,
     grazeRadiusPct: meta.grazeRadiusPct || 0,
@@ -224,6 +225,9 @@ export function recomputeMods(run, opts = {}) {
     zhizha6: syn.zhizha6,
     yangyan4: syn.yangyan4,
     yangyan6: syn.yangyan6,
+    leihuo: harm.leihuo,
+    zhihun: harm.zhihun,
+    simen: harm.simen,
     cinnabarInkStacks: bl.cinnabarInkStacks,
     lanternOilStacks: bl.lanternOilStacks,
     watchmanStepStacks: bl.watchmanStepStacks,
@@ -244,7 +248,7 @@ export function recomputeMods(run, opts = {}) {
     p.relics = run.relics;
   }
   const strawArmor = strawCapeActive ? 2 : 0;
-  p.armor = bl.zeroArmor ? 0 : PLAYER_BASE.armor + rel.armor + strawArmor + (hero.armor || 0) + (meta.armor || 0) + syn.bonusArmor + bl.bonusArmor;
+  p.armor = bl.zeroArmor ? 0 : PLAYER_BASE.armor + rel.armor + strawArmor + (hero.armor || 0) + (meta.armor || 0) + syn.bonusArmor + harm.bonusArmor + bl.bonusArmor;
   const flatHpAdd = (meta.flatMaxHp || 0) + (p._folkRiceBonusHp || 0);
   const rawMaxHp = (PLAYER_BASE.maxHp + rel.maxHp + flatHpAdd + bl.bonusMaxHp) * (1 + (meta.maxHpPct || 0) + (hero.maxHpPct || 0)) * bl.maxHpMul * (rr ? rr.maxHpMul : 1);
   p.maxHp = Math.max(10, Math.round(rawMaxHp));
