@@ -710,6 +710,23 @@ export function createHud() {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(hx - 7, hy - 7, hs + 14, hs + 14);
       }
+      const hasPaperSoul = Boolean(run.mods?.paperSoul && !run._paperSoulUsed);
+      const hasJade = Boolean((run.mods?.cheatDeathJade || 0) > 0 && !run._guardianJadeUsed);
+      if (hasPaperSoul || hasJade) {
+        const tag = hasJade ? '玉' : '替';
+        const bxTag = hx + hs - 13;
+        const byTag = hy - 5;
+        ctx.fillStyle = LANTERN;
+        ctx.fillRect(bxTag, byTag, 14, 14);
+        ctx.strokeStyle = VERM;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bxTag + 0.5, byTag + 0.5, 13, 13);
+        ctx.font = `9.5px ${FONT_CN}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = INK;
+        ctx.fillText(tag, bxTag + 7, byTag + 7.5);
+      }
 
       /* ---------- 左下血印右侧：限时战意/清铃状态小印（无增益时零占屏） ---------- */
       const activeBuffs = [];

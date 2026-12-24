@@ -1,7 +1,7 @@
 // 弹体更新：移动、碰撞、持续场域、视觉寿命；以及延迟动作（连环莲花爆、阴火自爆、摄魂回响、天雷轰击等）。
 
 import { clearBulletsNear, weaponClearBullets } from './bullet-clear.js';
-import { WEAPONS, FX, ULT, GRAZE, COMBO_CONFIG, HAZARDS } from './balance.js';
+import { WEAPONS, FX, ULT, GRAZE, COMBO_CONFIG, HAZARDS, SHIELD_BREAK } from './balance.js';
 import { turnToward, fsin, fcos, fatan2 } from '../core/math.js';
 import { damageEnemy, damageCircle, knockback, applySlow, applyStun, applyVuln } from './combat.js';
 import { hurtPlayer, triggerBaguaCounterIfReady } from './player.js';
@@ -316,6 +316,35 @@ export function processScheduled(run, dt) {
           t: 0,
           life: 0.34,
           evolved: (s.tier || 1) >= 3,
+        });
+        break;
+      }
+
+      case 'shieldBreakPulse': {
+        weaponClearBullets(run, s.x, s.y, s.radius, SHIELD_BREAK.clearBullets);
+        damageCircle(run, s.x, s.y, s.radius, s.dmg, 'soulbanner', {
+          knock: SHIELD_BREAK.knock,
+          stun: SHIELD_BREAK.stunDur,
+          armorBreak: true,
+          noCrit: true,
+          noProc: true,
+        });
+        run.projectiles.push({
+          id: run._nextId++,
+          kind: 'gongPulse',
+          weaponId: 'soulbanner',
+          subKind: 'shieldBreakPulse',
+          ownerSlot,
+          fixedPos: true,
+          x: s.x,
+          y: s.y,
+          r: Math.max(0, s.radius),
+          radius: 0,
+          maxRadius: s.radius,
+          angle: 0,
+          t: 0,
+          life: 0.32,
+          evolved: true,
         });
         break;
       }
@@ -1583,8 +1612,12 @@ function updateNuoDrumProj(run, pr, dt) {
     damageCircle(run, pr.x, pr.y, pr.radius, pr.dmg * accent, 'nuo_drum', {
       knock: isFinal ? def.knockback * 1.35 : def.knockback * 0.65,
       slow: 0.65,
-      ...(isFinal ? { stun: pr.evolved ? evo.stunDur : 0.35 } : {}),
-      ...(pr.evolved ? { armorBreak: isFinal, vuln: evo.vulnDur, vulnPct: evo.vulnPct } : {}),
+      ...(isFinal ? { stun: pr.evolved ? evo.stunDur : 0.42 } : {}),
+      ...(pr.evolved
+        ? { armorBreak: isFinal, vuln: evo.vulnDur, vulnPct: evo.vulnPct }
+        : isFinal
+          ? { vuln: def.vulnDur || 1.8, vulnPct: def.vulnPct || 0.12 }
+          : {}),
     });
 
     if (pr.evolved && isFinal) {

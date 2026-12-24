@@ -8,7 +8,7 @@ import { h, clear, scroll, sealButton, veil, formatCoins } from './dom.js';
 import { applyStagger } from './motion.js';
 import {
   heroInfo, weaponName, relicName, pairOf, weaponPairRelic,
-  weaponTags, relicTags, schoolName,
+  weaponTags, relicTags, schoolName, SCHOOL_TAG_IDS,
   WEAPON_INTRO, EVOLVE_INTRO, ENEMY_COPY, ACHIEVEMENT_NAMES, ACHIEVEMENT_DESC, relicTotalDesc,
 } from './copy.js';
 import { icon } from './icons.js';
@@ -37,9 +37,39 @@ export function openCodex(root, save) {
   const codex = ensureCodex(save);
   const counts = getCodexCounts(save);
   let activeTab = 'weapons';
+  let schoolFilter = 'all';
 
   const tabBar = h('div', { class: 'codex-tabs', role: 'tablist', 'aria-label': '图鉴分类' });
+  const filterBar = h('div', { class: 'codex-filter-bar', role: 'radiogroup', 'aria-label': '流派筛选' });
   const listBox = h('div', { class: 'codex-list' });
+
+  function matchesSchool(tags) {
+    if (schoolFilter === 'all') return true;
+    return Array.isArray(tags) && tags.includes(schoolFilter);
+  }
+
+  function renderFilterBar() {
+    const show = activeTab === 'weapons' || activeTab === 'evolutions' || activeTab === 'relics';
+    filterBar.hidden = !show;
+    if (!show) return;
+    clear(filterBar);
+    for (const [id, label] of [['all', '全部'], ...SCHOOL_TAG_IDS.map((t) => [t, schoolName(t)])]) {
+      filterBar.appendChild(h('button', {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': schoolFilter === id ? 'true' : 'false',
+        dataset: { codexSchool: id },
+        class: `codex-filter-btn${id !== 'all' ? ` school-pill--${id}` : ''}${schoolFilter === id ? ' is-on' : ''}`,
+        onClick: () => {
+          if (schoolFilter === id) return;
+          schoolFilter = id;
+          renderFilterBar();
+          renderList();
+          listBox.scrollTop = 0;
+        },
+      }, label));
+    }
+  }
 
   function renderTabs() {
     clear(tabBar);
@@ -54,6 +84,7 @@ export function openCodex(root, save) {
         onClick: () => {
           activeTab = t.id;
           renderTabs();
+          renderFilterBar();
           renderList();
           listBox.scrollTop = 0;
         },
@@ -66,10 +97,11 @@ export function openCodex(root, save) {
 
   function renderWeapons() {
     for (const id of WEAPON_IDS) {
+      const tags = weaponTags(id);
+      if (!matchesSchool(tags)) continue;
       const unlocked = codex.weapons.includes(id);
       const pair = weaponPairRelic(id);
       const wName = weaponName(id, false);
-      const tags = weaponTags(id);
       listBox.appendChild(h('div', {
         class: `codex-row${unlocked ? '' : ' is-locked'}`,
         dataset: { codexKind: 'weapons', itemId: id },
@@ -93,11 +125,12 @@ export function openCodex(root, save) {
 
   function renderEvolutions() {
     for (const id of WEAPON_IDS) {
+      const tags = weaponTags(id);
+      if (!matchesSchool(tags)) continue;
       const unlocked = codex.evolutions.includes(id);
       const pair = weaponPairRelic(id);
       const evoName = weaponName(id, true);
       const evoMult = B.WEAPONS?.[id]?.evoMult ?? 1.85;
-      const tags = weaponTags(id);
       listBox.appendChild(h('div', {
         class: `codex-row${unlocked ? '' : ' is-locked'}`,
         dataset: { codexKind: 'evolutions', itemId: id },
@@ -134,6 +167,7 @@ export function openCodex(root, save) {
       const hasB = codex.evolutions.includes(f.secondaryId);
       const bothKnown = hasA && hasB;
       const tags = [...new Set([...weaponTags(f.primaryId), ...weaponTags(f.secondaryId)])];
+      if (!matchesSchool(tags)) continue;
       listBox.appendChild(h('div', {
         class: `codex-fusion-card${bothKnown ? '' : ' is-locked'}`,
         dataset: { fusionId: fid },
@@ -154,10 +188,11 @@ export function openCodex(root, save) {
 
   function renderRelics() {
     for (const id of RELIC_IDS) {
+      const tags = relicTags(id);
+      if (!matchesSchool(tags)) continue;
       const unlocked = codex.relics.includes(id);
       const rName = relicName(id);
       const pair = pairOf(id);
-      const tags = relicTags(id);
       const cap = B.RELIC_CAPSTONES?.[id] || null;
       listBox.appendChild(h('div', {
         class: `codex-row${unlocked ? '' : ' is-locked'}`,
@@ -251,13 +286,14 @@ export function openCodex(root, save) {
   }
 
   renderTabs();
+  renderFilterBar();
   renderList();
 
   const v = veil(root, scroll({
     title: '百物谱',
     sub: `已收录 ${counts.have} / ${counts.total} 项`,
     cls: 'scroll--dialog scroll--tall codex codex-scroll',
-    body: h('div', { class: 'codex-wrap' }, tabBar, listBox),
+    body: h('div', { class: 'codex-wrap' }, tabBar, filterBar, listBox),
     footer: [sealButton('合卷回去', () => v.close(), { kind: 'ghost' })],
   }), { onBackdrop: () => v.close() });
   return v;

@@ -14,6 +14,7 @@ import { confirmDialog } from './dialogs.js';
 import { canShowRerollAd, canShowReviveAd } from '../ads/ad-policy.js';
 import { MAX_WEAPONS, MAX_RELICS, MAX_WEAPON_LEVEL, PLAYER_BASE, RELIC_CAPSTONES, HARMONY_TUNING, HARMONY_IDS, comboTierFor } from '../sim/balance.js';
 import { FUSIONS, FUSION_IDS } from '../sim/fusions.js';
+import { SYNERGIES } from '../sim/synergies.js';
 import { BOSS_NAMES, BOSS_EPITHETS } from '../render/fx.js';
 
 const KIND_GLYPH = { coin: '钱', bun: '包', overflow: '溢' };
@@ -70,6 +71,24 @@ function findHarmonyProspect(counts, tags, activeHarmonies = []) {
   return null;
 }
 
+function findSynergyTierProspect(counts, tags, isNew) {
+  if (!isNew || !tags || !tags.length) return null;
+  let best = null;
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    const cur = counts[tag] || 0;
+    const next = cur + 1;
+    const tiers = SYNERGIES[tag]?.tiers;
+    if (!tiers) continue;
+    for (let j = 0; j < tiers.length; j++) {
+      if (tiers[j].tier === next) {
+        if (!best || next > best.tier) best = { tag, tier: next, name: tiers[j].name };
+      }
+    }
+  }
+  return best;
+}
+
 function computeCardHint(r, c, d) {
   if (!r || !c) return '';
   if (d.kind === 'blessing') return d.evolveHint || '不占兵刃法器栏位';
@@ -85,6 +104,7 @@ function computeCardHint(r, c, d) {
   }
   const counts = r.synergies?.counts || {};
   const harmonies = r.synergies?.harmonies || [];
+  const isNewPick = Boolean(d.isNew);
   if (c.kind === 'weapon') {
     if (fp) {
       return `可合契 · 与「${fp.partnerName}」双开光成「${fp.fusion.name}」（腾1槽）`;
@@ -92,13 +112,15 @@ function computeCardHint(r, c, d) {
     const pair = weaponPairRelic(c.id);
     const hasPair = pair && (r.relics || []).some((x) => x.id === pair);
     const tags = d.tags || weaponTags(c.id);
-    const hp = !c.owned && findHarmonyProspect(counts, tags, harmonies);
+    const synNext = findSynergyTierProspect(counts, tags, isNewPick);
+    const hp = isNewPick ? findHarmonyProspect(counts, tags, harmonies) : null;
     let bestTag = tags[0] || '';
     let bestCnt = bestTag ? (counts[bestTag] || 0) : 0;
     for (const t of tags) {
       if ((counts[t] || 0) > bestCnt) { bestTag = t; bestCnt = counts[t] || 0; }
     }
     if (hasPair) return `本命「${relicName(pair)}」已配 · 伍级开光`;
+    if (synNext) return `即成羁绊【${synNext.name}】${synNext.tier}件`;
     if (hp) return `即启相生【${hp.name}】`;
     if (bestCnt >= 2) return `流派共鸣 · ${schoolName(bestTag)} ${bestCnt}/3`;
     if (pair) return `配「${relicName(pair)}」或同门三器开光`;
@@ -108,13 +130,15 @@ function computeCardHint(r, c, d) {
     const pair = pairOf(c.id);
     const hasPairW = pair && (r.weapons || []).some((w) => w.id === pair && !w.evolved);
     const tags = d.tags || relicTags(c.id);
-    const hp = !c.owned && findHarmonyProspect(counts, tags, harmonies);
+    const synNext = findSynergyTierProspect(counts, tags, isNewPick);
+    const hp = isNewPick ? findHarmonyProspect(counts, tags, harmonies) : null;
     let bestTag = tags[0] || '';
     let bestCnt = bestTag ? (counts[bestTag] || 0) : 0;
     for (const t of tags) {
       if ((counts[t] || 0) > bestCnt) { bestTag = t; bestCnt = counts[t] || 0; }
     }
     if (hasPairW) return `本命配「${weaponName(pair)}」增伤 +18%`;
+    if (synNext) return `即成羁绊【${synNext.name}】${synNext.tier}件`;
     if (hp) return `即启相生【${hp.name}】`;
     if (c.level >= 5) return '满阶法器 · 助满级兵刃开光';
     if (bestCnt >= 1) return `流派共鸣 · ${schoolName(bestTag)} ${bestCnt}/3`;

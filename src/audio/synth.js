@@ -80,7 +80,9 @@ const SFX = {
   telegraph:      { gap: 0.22,  vol: 0.46 },
   blessingPick:   { gap: 0.08,  vol: 0.46 },
   warderSpawn:    { gap: 0.18,  vol: 0.62 },
-  shieldBlock:    { gap: 0.05,  vol: 0.38 },
+  bossPhase:      { gap: 0.25,  vol: 0.68 },
+  ultResonance:   { gap: 0.14,  vol: 0.48 },
+  shieldBlock:    { gap: 0.05,  vol: 0.44 },
   heal:           { gap: 0.07,  vol: 0.34 },
   banish:         { gap: 0.06,  vol: 0.40 },
   allyDown:       { gap: 0.25,  vol: 0.50 },
@@ -549,8 +551,33 @@ export function createAudio() {
     },
     shieldBlock(t, v, out) {
       osc('triangle', 660, t, 0.10, v * 0.55, out, { a: 0.001, bend: 0.65 });
-      noise(t, 0.06, v * 0.35, out, { freq: 1900, q: 3 });
-      return 0.12;
+      noise(t, 0.07, v * 0.42, out, { type: 'highpass', freq: 2400, q: 2.2 });
+      bell(t + 0.015, 1318.51, v * 0.45, out, 0.20);
+      return 0.22;
+    },
+    bossPhase(t, v, out, phase = 2) {
+      playCachedBuf(tangguBuffer(true), t, v * 0.62, out);
+      voices.woodblock(t + 0.02, v * 0.72, out, 980);
+      voices.woodblock(t + 0.09, v * 0.78, out, 1180);
+      playCachedBuf(suonaBuffer(phase >= 3 ? 26 : 24, 0.32), t + 0.04, v * 0.55, out);
+      voices.gong(t + 0.12, v * 0.55, out, phase >= 3 ? 131 : 147);
+      return 0.55;
+    },
+    ultResonance(t, v, out, school = 'zhenhun') {
+      if (school === 'daofa') {
+        [7, 12, 19].forEach((s, i) => bell(t + 0.04 + i * 0.04, ROOT_HZ * 4 * Math.pow(2, s / 12), v * 0.45, out, 0.22));
+      } else if (school === 'zhizha') {
+        voices.woodblock(t + 0.03, v * 0.65, out, 1120);
+        voices.woodblock(t + 0.08, v * 0.70, out, 1280);
+        noise(t + 0.04, 0.08, v * 0.40, out, { type: 'highpass', freq: 2500, q: 1.2 });
+      } else if (school === 'yangyan') {
+        noise(t + 0.02, 0.12, v * 0.48, out, { freq: 760, q: 1.8, sweepTo: 1680 });
+        bell(t + 0.04, 880, v * 0.45, out, 0.26);
+      } else {
+        voices.gong(t + 0.03, v * 0.55, out, 165);
+        bell(t + 0.05, 1174.66, v * 0.45, out, 0.25);
+      }
+      return 0.30;
     },
     heal(t, v, out) {
       osc('sine', 587.33, t, 0.09, v * 0.45, out, { a: 0.004 });
@@ -775,6 +802,12 @@ export function createAudio() {
           break;
         case 'shieldBlock':
           play('shieldBlock');
+          break;
+        case 'bossPhase':
+          play('bossPhase', { arg: e.phase || 2 });
+          break;
+        case 'ultResonance':
+          play('ultResonance', { arg: e.school || 'zhenhun' });
           break;
         case 'heal':
           play('heal');

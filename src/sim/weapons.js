@@ -1212,7 +1212,8 @@ function updateNuoDrum(run, w, dt) {
   const p = run.player;
   const areaMul = weaponAreaMul(run, w);
   const R = wstat('nuo_drum', 'radius', w.level) * (w.evolved ? evo.radiusMul : 1) * areaMul;
-  const beats = w.evolved ? evo.beats : wstat('nuo_drum', 'beats', w.level);
+  const baseBeats = w.evolved ? evo.beats : wstat('nuo_drum', 'beats', w.level);
+  const beats = baseBeats + Math.min(2, Math.max(0, run.mods.amount || 0));
   const beatInterval = w.evolved ? evo.beatInterval : def.beatInterval;
   const dmg = baseDmg(w, run);
 

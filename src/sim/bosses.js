@@ -211,7 +211,12 @@ function youshen(run, e, dt, tx, ty, d) {
   const nextPhase = ratio > Y.phase2At ? 1 : ratio > Y.phase3At ? 2 : 3;
 
   if (nextPhase < 3) {
-    e.phase = nextPhase;
+    if (nextPhase > (e.phase || 1)) {
+      e.phase = nextPhase;
+      run.events.push({ type: 'bossPhase', bossType: e.type, phase: nextPhase, x: e.x, y: e.y });
+    } else {
+      e.phase = nextPhase;
+    }
     e.state = e.phase === 1 ? 'summon' : 'barrage';
     e.dmgMul = 1;
     clearTelegraph(e);
@@ -223,6 +228,7 @@ function youshen(run, e, dt, tx, ty, d) {
       e.phase = 3;
       e.state = 'enrage';
       e._lungeCd = 2.2;
+      run.events.push({ type: 'bossPhase', bossType: e.type, phase: 3, x: e.x, y: e.y });
     }
     const telLen = Y.lungeSpeed * Y.lungeTime + e.r;
     const telWid = Math.round(e.r * 1.8);
@@ -395,6 +401,7 @@ function heboWedding(run, e, dt, tx, ty) {
       clearTelegraph(e);
       e._waveT = 0.55;
       e._fireT = 0.95;
+      run.events.push({ type: 'bossPhase', bossType: e.type, phase: 2, x: e.x, y: e.y });
     }
     V.x = tx * e.speed * 0.82;
     V.y = ty * e.speed * 0.82;
@@ -446,6 +453,7 @@ function heboWedding(run, e, dt, tx, ty) {
     e._wardHadActive = false;
     e._wardAngle = 0;
     e._fireT = 0.75;
+    run.events.push({ type: 'bossPhase', bossType: e.type, phase: 3, x: e.x, y: e.y });
   }
 
   e._wardAngle = (e._wardAngle || 0) + HB.wardOrbitSpeed * dt;

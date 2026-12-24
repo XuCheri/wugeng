@@ -4444,3 +4444,30 @@ p { margin: 0; }
     box-shadow: inset 0 0 0 1px var(--ink-35);
   }
 }
+
+.codex-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 0 2px;
+  flex-shrink: 0;
+}
+.codex-filter-bar[hidden] { display: none; }
+.codex-filter-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  background: var(--paper-shade);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--ink-35);
+}
+.codex-filter-btn.is-on {
+  background: var(--verm);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--verm-dark);
+}

@@ -88,6 +88,25 @@ export const COUNTER_BREAK = {
   windupBonusPct: 0.15,
 };
 
+// 护体魂障碎盾破煞震波：护盾抵挡受击时清弹、震晕并震退四周邪祟
+export const SHIELD_BREAK = {
+  radius: 112,
+  dmgBase: 26,
+  dmgPerLv: 6,
+  stunDur: 0.65,
+  knock: 240,
+  clearBullets: 6,
+  comboExtend: 1.2,
+};
+
+// 绝技四门共鸣：释放大招时依主修四门流派（≥2 / ≥4 件）触发额外道法神通
+export const ULT_SCHOOL_RESONANCE = {
+  zhenhun: { invuln: [1.0, 1.5], clearR: [230, 270], waveR: [185, 225], dmgMul: [0.35, 0.55], stun: [0.85, 1.2] },
+  daofa: { strikes: [2, 4], strikeRadius: 60, strikeDmgMul: 0.45, ultRefund: [6, 10] },
+  zhizha: { imps: [2, 3], speed: 305, dmgBase: 20, dmgPerLv: 4, blastR: 56 },
+  yangyan: { burnR: [200, 245], burnSec: 3.5, burnBase: 12, burnPerLv: 3, surgeSec: 2.4, areaBonus: 0.10, lightBonus: 0.22 },
+};
+
 // 连斩破煞狂潮：五阶动态斩妖连斩收益（数值集中管理，跨端严格确定性）
 export const COMBO_CONFIG = {
   duration: 2.6,        // 单次击杀续命秒数（与既有单测契约一致）
@@ -212,14 +231,14 @@ export function computeDamage(base, dmgPct, crit, evoMult = 1, overflow = 1, cri
 export const ENEMIES = {
   paperkid: { name: '纸扎童子', hp: 10, speed: 50, dmg: 5, r: 11, xp: 1 },
   shade: { name: '影祟', hp: 6, speed: 72, dmg: 4, r: 10, xp: 1 },
-  lanternghost: { name: '灯笼鬼', hp: 26, speed: 40, dmg: 7, r: 15, xp: 2.9 },
-  weasel: { name: '黄皮子', hp: 22, speed: 70, dmg: 8, r: 12, xp: 1.85 },
-  sedan: { name: '纸轿子', hp: 106, speed: 30, dmg: 10, r: 20, xp: 3.0 },
+  lanternghost: { name: '灯笼鬼', hp: 29, speed: 40, dmg: 7, r: 15, xp: 2.9 },
+  weasel: { name: '黄皮子', hp: 24, speed: 70, dmg: 8, r: 12, xp: 1.85 },
+  sedan: { name: '纸轿子', hp: 115, speed: 30, dmg: 10, r: 20, xp: 3.0 },
   drowned: { name: '水鬼', hp: 58, speed: 50, dmg: 12, r: 13, xp: 2.2 },
-  suona: { name: '吹鼓鬼', hp: 48, speed: 44, dmg: 8, r: 14, xp: 1.7 },
+  suona: { name: '吹鼓鬼', hp: 53, speed: 44, dmg: 8, r: 14, xp: 1.7 },
   paperbride: { name: '红衣纸新娘', hp: 68, speed: 56, dmg: 11, r: 13, xp: 1.6 },
-  cinder: { name: '阴火骷髅', hp: 29, speed: 64, dmg: 8, r: 12, xp: 0.95 },
-  archer_ghost: { name: '纸射手', hp: 34, speed: 46, dmg: 9, r: 12, xp: 1.9 },
+  cinder: { name: '阴火骷髅', hp: 31, speed: 64, dmg: 8, r: 12, xp: 0.95 },
+  archer_ghost: { name: '纸射手', hp: 37, speed: 46, dmg: 9, r: 12, xp: 1.9 },
   firecracker_boy: { name: '爆竹童子', hp: 28, speed: 82, dmg: 8, r: 11, xp: 1.8 },
   twin_paper: { name: '剪纸双生', hp: 52, speed: 54, dmg: 9, r: 15, xp: 2.3 },
   shaman: { name: '纸钱妖师', hp: 74, speed: 44, dmg: 10, r: 14, xp: 2.6 },
@@ -659,13 +678,14 @@ export const WEAPONS = {
   },
   nuo_drum: {
     name: '傩神战鼓', pair: 'wuse_mask', tags: ['zhenhun', 'yangyan'], evoName: '太古百相傩坛',
-    evoDesc: '立起百相神鼓连擂四重逐疫震波，震碎近身敌弹、破甲易伤并终响五方爆裂',
+    evoDesc: '立起百相神鼓连擂五重逐疫震波，震碎近身敌弹、破甲易伤并终响五方爆裂',
     evoMult: 1.85,
-    dmg: [12, 16, 21, 25, 29], radius: [78, 86, 94, 100, 106], cd: [2.75, 2.62, 2.50, 2.38, 2.28],
-    beats: [2, 2, 3, 3, 3], beatInterval: 0.36, placeRange: 115, accentDmgMul: 1.30, knockback: 100,
+    dmg: [15, 20, 26, 31, 36], radius: [84, 92, 100, 108, 116], cd: [2.35, 2.22, 2.10, 1.98, 1.86],
+    beats: [2, 3, 3, 4, 4], beatInterval: 0.30, placeRange: 115, accentDmgMul: 1.32, knockback: 105,
+    vulnDur: 1.8, vulnPct: 0.12,
     evo: {
-      beats: 4, beatInterval: 0.32, radiusMul: 1.12, accentDmgMul: 1.38,
-      vulnDur: 2.8, vulnPct: 0.16, stunDur: 0.60, maskBursts: 5, maskBurstR: 50, maskBurstMul: 0.28,
+      beats: 5, beatInterval: 0.27, radiusMul: 1.12, accentDmgMul: 1.32,
+      vulnDur: 2.8, vulnPct: 0.18, stunDur: 0.65, maskBursts: 5, maskBurstR: 52, maskBurstMul: 0.30,
     },
   },
   mourning_staff: {
@@ -716,23 +736,23 @@ export const WEAPONS = {
     name: '破浪竹杆', pair: 'straw_cape', tags: ['zhenhun'], evoName: '靖海镇浪杆',
     evoDesc: '双杆交击横扫震碎近身敌弹，卷起破甲巨浪贯穿定身',
     evoMult: 1.94,
-    dmg: [20, 27, 35, 44, 54], radius: [112, 120, 128, 138, 148], arcDeg: [130, 140, 150, 160, 172],
-    cd: [1.32, 1.25, 1.18, 1.11, 1.04], sweepLife: 0.22, knockback: 92, slowDur: 1.0,
-    waveSpeed: 295, waveLife: 0.72, waveR: 22, waveDmgMul: 0.55,
+    dmg: [22, 30, 39, 49, 60], radius: [114, 122, 130, 140, 150], arcDeg: [135, 145, 155, 165, 175],
+    cd: [1.22, 1.16, 1.10, 1.04, 0.98], sweepLife: 0.22, knockback: 95, slowDur: 1.0,
+    waveSpeed: 305, waveLife: 0.74, waveR: 23, waveDmgMul: 0.65,
     evo: {
       arcDeg: 220, radiusMul: 1.08, stunDur: 0.55, clearBullets: true,
-      waves: 3, waveFan: 0.34, waveSpeed: 340, waveLife: 0.92, waveR: 28, waveDmgMul: 0.72,
+      waves: 3, waveFan: 0.34, waveSpeed: 350, waveLife: 0.94, waveR: 28, waveDmgMul: 0.80,
     },
   },
   gold_abacus: {
     name: '金算盘', pair: 'ledger_book', tags: ['daofa'], evoName: '乾坤金算盘',
     evoDesc: '多枚赤金算子连环弹射，每三跳引爆金光震波并震落铜钱',
-    evoMult: 1.92,
-    count: [2, 2, 3, 3, 4], bounces: [3, 4, 4, 5, 6], dmg: [13, 18, 24, 31, 39],
+    evoMult: 1.85,
+    count: [2, 2, 3, 3, 4], bounces: [3, 4, 4, 5, 6], dmg: [13, 18, 23, 28, 33],
     cd: [1.24, 1.17, 1.10, 1.03, 0.96], speed: 440, bounceRange: 215, seekRange: 320, life: 1.95, r: 8, knockback: 24,
     evo: {
       bonusCount: 2, bonusBounces: 3, speed: 515, bounceRange: 250,
-      burstEvery: 3, burstRadius: 56, burstDmgMul: 0.80, coinChance: 0.22,
+      burstEvery: 3, burstRadius: 56, burstDmgMul: 0.68, coinChance: 0.22,
     },
   },
 };

@@ -1,7 +1,8 @@
 // 玩家：创建、属性汇总（法器 + 羁绊 + 命签 + 英雄 + 更房）、移动、受伤（含无敌帧与震退脉冲）与治疗。
 
 import {
-  PLAYER_BASE, DASH, COMBO_CONFIG, COUNTER_BREAK, HAZARDS, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
+  PLAYER_BASE, DASH, COMBO_CONFIG, COUNTER_BREAK, SHIELD_BREAK, ULT_SCHOOL_RESONANCE,
+  HAZARDS, comboTierFor, comboTierIndex, HEROES, WEAPONS, ULT, DAMAGE,
   xpForLevel, cooldownMul, damageTaken,
 } from './balance.js';
 import { relicTotals, relicCapstones } from './relics.js';
@@ -138,10 +139,11 @@ export function recomputeMods(run, opts = {}) {
   const wuseMaskActive = capstones.wuse_mask && (run._wuseMaskT || 0) > 0;
   const summonFrenzyActive = (run._summonFrenzyT || 0) > 0;
   const nuoDanceActive = (run._nuoDanceT || 0) > 0;
+  const yangyanUltFlare = (run._yangyanUltFlareT || 0) > 0;
 
   const cooldownFloor = Math.min(DAMAGE.cooldownFloor, syn.cooldownFloor, bl.cooldownFloor);
   const rr = run.runRules || null;
-  const lightMul = (1 + rel.lightPct + (lanternEvo ? WEAPONS.lantern.evo.lightBonusPct : 0)) * syn.lightMul * bl.lightMul * (rr ? rr.lightMul : 1);
+  const lightMul = (1 + rel.lightPct + (lanternEvo ? WEAPONS.lantern.evo.lightBonusPct : 0) + (yangyanUltFlare ? ULT_SCHOOL_RESONANCE.yangyan.lightBonus : 0)) * syn.lightMul * bl.lightMul * (rr ? rr.lightMul : 1);
   const lightRadius = Math.round(118 * lightMul);
   const fivecoinsCritBonus = capstones.fivecoins && (p._fivecoinsBuffT || 0) > 0 ? 0.25 : 0;
   const critMult =
@@ -180,7 +182,7 @@ export function recomputeMods(run, opts = {}) {
     cdr: cdrTotal,
     cooldownFloor,
     cdMul: cdMulFinal,
-    areaMul: softAreaMul(1 + rel.areaPct + (hero.areaPct || 0) + waveAreaBonus + wuseAreaBonus + syn.areaPct + harm.areaPct + bl.areaPct + (rr ? rr.areaPct : 0)),
+    areaMul: softAreaMul(1 + rel.areaPct + (hero.areaPct || 0) + waveAreaBonus + wuseAreaBonus + (yangyanUltFlare ? ULT_SCHOOL_RESONANCE.yangyan.areaBonus : 0) + syn.areaPct + harm.areaPct + bl.areaPct + (rr ? rr.areaPct : 0)),
     durMul: Math.max(0.4, 1 + rel.durPct + (meta.durPct || 0) + (hero.durPct || 0) + syn.durPct),
     amount: rel.amount + syn.amount + bl.amount + (rr ? rr.amount : 0),
     bonusPierce: (rel.bonusPierce || 0) + (meta.bonusPierce || 0) + syn.bonusPierce,
@@ -562,6 +564,10 @@ export function updatePlayer(run, input, dt) {
     run._nuoDanceT = Math.max(0, run._nuoDanceT - dt);
     if (run._nuoDanceT === 0) recomputeMods(run);
   }
+  if (run._yangyanUltFlareT > 0) {
+    run._yangyanUltFlareT = Math.max(0, run._yangyanUltFlareT - dt);
+    if (run._yangyanUltFlareT === 0) recomputeMods(run);
+  }
 
   if (p.invulnT > 0) p.invulnT = Math.max(0, p.invulnT - dt);
   if (p.hurtT > 0) p.hurtT = Math.max(0, p.hurtT - dt);
@@ -614,13 +620,28 @@ export function hurtPlayer(run, raw, opts = null) {
   const p = run.player;
   if (p.invulnT > 0 || !(p.hp > 0)) return 0;
 
-  // 招魂幡护体魂障：免疫本次受击并震退近身邪祟
+  // 招魂幡护体魂障：免疫本次受击，触发破煞震波清弹晕敌并震退近身邪祟
   if (p.soulBarrier > 0) {
     p.soulBarrier--;
-    p.invulnT = Math.max(p.invulnT, 0.45);
-    pushEnemiesFromPlayer(run, PLAYER_BASE.hurtPushRadius, PLAYER_BASE.hurtPushForce);
+    p.invulnT = Math.max(p.invulnT, 0.50);
+    const pulseR = SHIELD_BREAK.radius * (run.mods?.areaMul || 1);
+    pushEnemiesFromPlayer(run, Math.max(PLAYER_BASE.hurtPushRadius, pulseR * 0.72), SHIELD_BREAK.knock);
     triggerBaguaCounterIfReady(run, p);
-    run.events.push({ type: 'shieldBlock', x: p.x, y: p.y, remaining: p.soulBarrier });
+    if (Array.isArray(run._scheduled)) {
+      run._scheduled.push({
+        delay: 0,
+        type: 'shieldBreakPulse',
+        x: p.x,
+        y: p.y,
+        radius: pulseR,
+        dmg: SHIELD_BREAK.dmgBase + (p.level || 1) * SHIELD_BREAK.dmgPerLv,
+        ownerSlot: p.slot || 0,
+      });
+    }
+    if (run.stats && run.stats.combo > 0) {
+      run.stats.comboT = Math.min(COMBO_CONFIG.maxDuration, (run.stats.comboT || 0) + SHIELD_BREAK.comboExtend);
+    }
+    run.events.push({ type: 'shieldBlock', x: p.x, y: p.y, remaining: p.soulBarrier, radius: pulseR });
     return 0;
   }
 

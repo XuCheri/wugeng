@@ -1,7 +1,7 @@
 // 英雄专属大招（F10）：老周「五更镇魂锣」、阿绵「百鬼纸马阵」、小道童「九天玄雷敕」；
 // 同时结算引魂灯芯的武器冷却返还与五雷号令命签的极速暴伤增益。
 
-import { ULT, HEROES } from './balance.js';
+import { ULT, HEROES, WEAPONS, SCHOOL_TAG_IDS, ULT_SCHOOL_RESONANCE } from './balance.js';
 import { fsin, fcos, fatan2 } from '../core/math.js';
 import { damageCircle } from './combat.js';
 import { weaponFullCooldown } from './weapons.js';
@@ -21,6 +21,118 @@ function clearEnemyBullets(run, x, y, radius) {
       if ((pr.x - x) ** 2 + (pr.y - y) ** 2 <= rr * rr) pr.dead = true;
     }
   }
+}
+
+function pickDominantSchool(run, heroId) {
+  const counts = run.synergies?.counts;
+  if (!counts) return null;
+  const sigWeapon = HEROES[heroId]?.startWeapon;
+  const sigTag = sigWeapon && WEAPONS[sigWeapon]?.tags?.[0];
+  let bestTag = null;
+  let bestCount = 1;
+  if (sigTag && (counts[sigTag] || 0) >= 2) {
+    bestTag = sigTag;
+    bestCount = counts[sigTag];
+  }
+  for (let i = 0; i < SCHOOL_TAG_IDS.length; i++) {
+    const tag = SCHOOL_TAG_IDS[i];
+    const c = counts[tag] || 0;
+    if (c > bestCount) {
+      bestCount = c;
+      bestTag = tag;
+    }
+  }
+  return bestTag ? { school: bestTag, tier: bestCount >= 4 ? 4 : 2 } : null;
+}
+
+function applyUltSchoolResonance(run, heroId, p, dmg, areaMul, force) {
+  const pick = pickDominantSchool(run, heroId);
+  if (!pick) return;
+  const { school, tier } = pick;
+  const idx = tier >= 4 ? 1 : 0;
+  const ownerSlot = run._activeSlot || 0;
+
+  if (school === 'zhenhun') {
+    const cfg = ULT_SCHOOL_RESONANCE.zhenhun;
+    p.invulnT = Math.max(p.invulnT || 0, cfg.invuln[idx]);
+    clearEnemyBullets(run, p.x, p.y, cfg.clearR[idx] * Math.min(areaMul, 1.2));
+    if ((p.soulBarrierMax || 0) > 0 && (p.soulBarrier || 0) < p.soulBarrierMax) {
+      p.soulBarrier++;
+      run.events.push({ type: 'shieldGain', x: p.x, y: p.y, stacks: p.soulBarrier });
+    }
+    const waveR = cfg.waveR[idx] * areaMul;
+    damageCircle(run, p.x, p.y, waveR, dmg * cfg.dmgMul[idx], 'ult', {
+      knock: 220,
+      stun: cfg.stun[idx],
+      noProc: true,
+    });
+  } else if (school === 'daofa') {
+    const cfg = ULT_SCHOOL_RESONANCE.daofa;
+    const nStrikes = cfg.strikes[idx];
+    const struck = new Set();
+    for (let i = 0; i < nStrikes; i++) {
+      run._scheduled.push({
+        delay: i * 0.08,
+        type: 'thunderStrike',
+        radius: cfg.strikeRadius * areaMul,
+        dmg: dmg * cfg.strikeDmgMul,
+        seekRange: 380,
+        stun: 0.45,
+        struck,
+        ownerSlot,
+      });
+    }
+    if (!force) {
+      p.ult = Math.min(p.ultMax ?? ULT.cost, (p.ult || 0) + cfg.ultRefund[idx]);
+    }
+  } else if (school === 'zhizha') {
+    const cfg = ULT_SCHOOL_RESONANCE.zhizha;
+    const count = cfg.imps[idx];
+    const scratch = run._sys?.scratchW3 || run._sys?.scratchW2 || [];
+    const nearTgt = run._sys?.hash?.nearest?.(p.x, p.y, 420, scratch, (e) => !e.dead) || null;
+    const baseA = nearTgt ? fatan2(nearTgt.y - p.y, nearTgt.x - p.x) : fatan2(p.facingY || -1, p.facingX || 0);
+    for (let i = 0; i < count; i++) {
+      const a = baseA + (i / count) * Math.PI * 2;
+      run.projectiles.push({
+        id: run._nextId++,
+        kind: 'paperman',
+        weaponId: 'paperman',
+        ownerSlot,
+        role: 'imp',
+        mode: 'imp',
+        persistent: false,
+        evolved: true,
+        x: p.x + fcos(a) * 20,
+        y: p.y + fsin(a) * 20,
+        r: 12,
+        angle: a,
+        t: 0,
+        life: 4.0,
+        speed: cfg.speed,
+        dmg: cfg.dmgBase + cfg.dmgPerLv * (p.level || 1),
+        blastR: cfg.blastR * areaMul,
+        targetId: nearTgt ? nearTgt.id : null,
+      });
+    }
+  } else if (school === 'yangyan') {
+    const cfg = ULT_SCHOOL_RESONANCE.yangyan;
+    const r2 = (cfg.burnR[idx] * areaMul) ** 2;
+    const burnDps = cfg.burnBase + cfg.burnPerLv * (p.level || 1);
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (!e || e.dead) continue;
+      if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= r2) {
+        e.burnT = Math.max(e.burnT || 0, cfg.burnSec);
+        e.burnDps = Math.max(e.burnDps || 0, burnDps);
+        e.burnSlot = ownerSlot;
+        if (!(e._burnTick > 0)) e._burnTick = 0.35;
+      }
+    }
+    run._yangyanUltFlareT = Math.max(run._yangyanUltFlareT || 0, cfg.surgeSec);
+    recomputeMods(run, { emit: false });
+  }
+
+  run.events.push({ type: 'ultResonance', school, tier, slot: ownerSlot, x: p.x, y: p.y });
 }
 
 /** 释放大招；force=true 时无视气量（复活时的自动大招） */
@@ -524,6 +636,7 @@ export function castUlt(run, force = false) {
     }
   }
 
+  applyUltSchoolResonance(run, heroId, p, dmg, areaMul, force);
   run.events.push({ type: 'ult', heroId, slot: ownerSlot, x: p.x, y: p.y });
   run.stats.ultsCast = (run.stats.ultsCast || 0) + 1;
   return true;

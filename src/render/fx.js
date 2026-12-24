@@ -9,6 +9,10 @@ const TAU = Math.PI * 2;
 const PAPER_TYPES = new Set(['paperkid', 'sedan', 'lanternghost', 'paperbride', 'suona', 'paper_raft', 'horse', 'umbrella', 'hebo_wedding']);
 const CN_NUM = ['', '一', '二', '三', '四', '五'];
 export const BOSS_NAMES = { horse: '纸马将军', umbrella: '无面伞女', youshen: '夜游神', hebo_wedding: '河神夜婚' };
+export const BOSS_PHASE_BANNERS = {
+  youshen: { 2: '二折 · 弹幕', 3: '三折 · 狂暴' },
+  hebo_wedding: { 2: '二折 · 沧浪', 3: '三折 · 万灯' },
+};
 export const BOSS_EPITHETS = {
   horse: '铁蹄踏纸，三冲夺命',
   umbrella: '撑伞隐月，纸钱满街',
@@ -302,10 +306,31 @@ export function createFx(opts = {}) {
           break;
         case 'shieldBlock':
           if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
-            drops(e.x, e.y - 10, low ? 3 : 6, 130, 'lantern');
+            scraps(e.x, e.y - 10, low ? 3 : 5, 'paper');
+            drops(e.x, e.y - 10, low ? 4 : 9, 165, 'lantern');
           }
-          this.addShake(0.14);
+          this.addHitstop(0.025);
+          this.addShake(0.22);
+          screen.push({ k: 'bloom', t: 0, life: 0.38, color: 'lantern', strength: 0.20 });
           break;
+        case 'ultResonance':
+          if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {
+            const col = e.school === 'zhenhun' || e.school === 'zhizha' ? 'verm' : 'lantern';
+            drops(e.x, e.y - 10, 10, 180, col);
+          }
+          break;
+        case 'bossPhase': {
+          if (Number.isFinite(e.x) && Number.isFinite(e.y)) {
+            scraps(e.x, e.y - 14, low ? 5 : 10, 'verm');
+            drops(e.x, e.y - 12, low ? 5 : 12, 200, 'verm');
+          }
+          this.addHitstop(0.045);
+          this.addShake(0.45);
+          screen.push({ k: 'bloom', t: 0, life: 0.68, color: 'verm', strength: 0.32 });
+          const phaseSub = BOSS_PHASE_BANNERS[e.bossType]?.[e.phase] || '';
+          if (phaseSub) banner(BOSS_NAMES[e.bossType] || '夜主', phaseSub, VERM, 1.55);
+          break;
+        }
         case 'dash':
           if (Number.isFinite(e.x) && Number.isFinite(e.y) && !low) {
             scraps(e.x, e.y - 6, 3, 'paper');

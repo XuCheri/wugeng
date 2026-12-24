@@ -56,6 +56,16 @@ import { createHud } from './hud.js';
 import { computeHeroMotion, drawBossImage, drawHeroImage } from './hero-images.js';
 
 const TAU = Math.PI * 2;
+const SCHOOL_ULT_CALLOUTS = {
+  zhenhun: '镇魂共鸣',
+  daofa: '道法共鸣',
+  zhizha: '纸扎共鸣',
+  yangyan: '阳炎共鸣',
+};
+const BOSS_PHASE_CALLOUTS = {
+  2: '二折变阵',
+  3: '三折决战',
+};
 
 // 弹体 kind → 所属武器（用于缺省开光外观推断）
 const KIND_WEAPON = {
@@ -290,10 +300,19 @@ export function createRenderer(canvas, opts = {}) {
       } else if (e.type === 'shieldGain') {
         dmg.addCallout('凝障', e.x, (e.y || 0) - 22, clock, 'paper');
       } else if (e.type === 'shieldBlock') {
-        dmg.addCallout('挡煞', e.x, (e.y || 0) - 18, clock, 'lantern');
+        dmg.addCallout('护盾破煞', e.x, (e.y || 0) - 18, clock, 'lantern');
         if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
-          if (grazeRings.length >= 6) grazeRings.shift();
-          grazeRings.push({ x: e.x, y: e.y, t: 0, life: 0.30 });
+          if (counterRings.length >= 6) counterRings.shift();
+          counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.34, boss: false });
+        }
+      } else if (e.type === 'ultResonance' && SCHOOL_ULT_CALLOUTS[e.school]) {
+        dmg.addCallout(SCHOOL_ULT_CALLOUTS[e.school], e.x, (e.y || 0) - 34, clock, 'lantern');
+      } else if (e.type === 'bossPhase') {
+        const lbl = BOSS_PHASE_CALLOUTS[e.phase];
+        if (lbl) dmg.addCallout(lbl, e.x, (e.y || 0) - 32, clock, 'verm');
+        if (!low && Number.isFinite(e.x) && Number.isFinite(e.y)) {
+          if (counterRings.length >= 6) counterRings.shift();
+          counterRings.push({ x: e.x, y: e.y, t: 0, life: 0.42, boss: true });
         }
       } else if (e.type === 'harmonyUp' && e.name) {
         dmg.addCallout(e.name, e.x, (e.y || 0) - 26, clock, 'lantern');
@@ -2839,28 +2858,56 @@ export function createRenderer(canvas, opts = {}) {
     drawLanternWarmth(lsx, lsy, darkness, lightR, evoCount);
     drawDarkness(darkness, lsx, lsy, cam.x, cam.y, lightR, evoCount, shrines, ox, oy, allyScreenLights);
 
-    // ---------- 夜色之上：黑暗中的眼 + 朱砂冲锋预警走廊 ----------
+    // ---------- 夜色之上：黑暗中的眼 + 朱砂冲锋预警走廊（平方距早退 + 分桶合批绘制） ----------
     if (darkness > 0.2 && !low) {
       ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
       ctx.fillStyle = PAPER;
+      const r0 = lightR * 0.9;
+      const r1 = lightR * 2.1;
+      const rSpan = Math.max(1, r1 - r0);
+      const r0Sq = r0 * r0;
+      const eyeBuckets = [[], [], []];
       for (let i = 0; i < drawList.length; i++) {
         const d = drawList[i];
         if (d.t !== 1) continue;
         const e = d.o;
         const def = enemyDef(e.type);
         if (!def.eyes) continue;
-        const dist = Math.hypot(d.x - lantern.lx, d.y - lantern.ly);
-        const kk = smooth01(lightR * 0.9, lightR * 2.1, dist) * darkness;
+        const dxL = d.x - lantern.lx;
+        const dyL = d.y - lantern.ly;
+        const d2 = dxL * dxL + dyL * dyL;
+        if (d2 <= r0Sq) continue;
+        const dist = Math.sqrt(d2);
+        const rawT = Math.max(0, Math.min(1, (dist - r0) / rSpan));
+        const smooth = rawT * rawT * (3 - 2 * rawT);
+        const kk = smooth * darkness;
         if (kk < 0.12) continue;
+        const bucketIdx = kk >= 0.58 ? 2 : kk >= 0.32 ? 1 : 0;
         const s = (e.r || def.r) / def.r;
         const flip = enemyFlip(e, pxI);
         const feetY = d.y + (e.r || def.r) * 0.72;
-        ctx.globalAlpha = Math.min(0.85, kk);
+        const rx = 1.3 * s;
+        const ry = 0.8 * s;
+        const bucket = eyeBuckets[bucketIdx];
         for (const [ex, ey] of def.eyes) {
-          ctx.beginPath();
-          ctx.ellipse(d.x + ex * s * flip, feetY + ey * s, 1.3 * s, 0.8 * s, 0, 0, TAU);
-          ctx.fill();
+          bucket.push(d.x + ex * s * flip, feetY + ey * s, rx, ry);
         }
+      }
+      const bucketAlphas = [0.22, 0.45, 0.78];
+      for (let bi = 0; bi < 3; bi++) {
+        const pts = eyeBuckets[bi];
+        if (!pts.length) continue;
+        ctx.globalAlpha = bucketAlphas[bi];
+        ctx.beginPath();
+        for (let pi = 0; pi < pts.length; pi += 4) {
+          const ex = pts[pi];
+          const ey = pts[pi + 1];
+          const rx = pts[pi + 2];
+          const ry = pts[pi + 3];
+          ctx.moveTo(ex + rx, ey);
+          ctx.ellipse(ex, ey, rx, ry, 0, 0, TAU);
+        }
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
