@@ -1,8 +1,7 @@
-// 更房大厅（独立游戏视觉层次重构：顶部极简状态条 + 居中沉浸动态演武舞台 + 右侧纵排功能浮栏 + 底部单屏备战台 + 暗漆四项底栏）。
-// 切换角色/兵刃/夜色时原地局部刷新并触发舞台破墨金芒涟漪，零整页重建闪烁。
+// 更房大厅（Stringers · Rust Letterbox Dark 极简重构：仪表顶栏 + 净空演武舞台 + 玄漆单层备战台 + 纯净四项底栏）
 import { h, clear, scroll, sealButton, adButton, veil, toast, cnNum, formatCoins, formatTime } from './dom.js';
 import { applyStagger, pulseClass } from './motion.js';
-import { heroInfo, weaponName, nightLabel, nightDesc, SHOP_COPY, CHARM_LABEL, relicName, weaponPairRelic, weaponTags, schoolName } from './copy.js';
+import { heroInfo, weaponName, nightLabel, SHOP_COPY, CHARM_LABEL, relicName, weaponPairRelic, weaponTags, schoolName } from './copy.js';
 import { icon } from './icons.js';
 import { settingsBody } from './settings.js';
 import { showAgeDialog, showPrivacyDialog } from './dialogs.js';
@@ -13,8 +12,8 @@ import {
   getHeroStarterWeapon,
   setHeroStarterWeapon,
 } from '../meta/save.js';
+import * as B from '../sim/balance.js';
 import { isHeroSignatureWeapon } from '../sim/balance.js';
-import { FUSIONS, FUSION_IDS } from '../sim/fusions.js';
 import { MAPS, MAP_IDS, normalizeMapId } from '../sim/maps.js';
 import { getShopItems, getLevel, nextCost, buyLevel, describeLevel } from '../meta/shop.js';
 import { heroUnlockProgress } from '../meta/unlocks.js';
@@ -53,7 +52,6 @@ const HERO_GLYPH = { zhou: '周', mian: '绵', daotong: '童', yinyang: '星', t
 const ACH_WEAPON_SET = new Set(['taomujian', 'zhinian_kite']);
 const COIN_SVG = `<svg viewBox="0 0 16 16" class="coin-ico" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="5.9" y="5.9" width="4.2" height="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
 
-// 更房木版美术素材（assets/hub/*.webp）：舞台背景按地界缓存，加载失败则自动回落程序化夜景
 const HUB_ART = 'assets/hub/';
 const BACKDROP_CACHE = {};
 function hubBackdrop(mapId) {
@@ -69,19 +67,33 @@ function hubBackdrop(mapId) {
 function artImg(name, cls) {
   return h('img', { class: cls, src: `${HUB_ART}${name}.webp`, alt: '', draggable: 'false', 'aria-hidden': 'true' });
 }
-const RIBBON_ART = { 'open-daily': 'ic-chaishi', 'open-market': 'ic-guishi', 'open-achievements': 'ic-gongji', 'open-leaderboard': 'ic-tianbang', 'open-coop': 'ic-tongshou' };
 const NAV_ART = { 加点: 'nav-jiadian', 图鉴: 'nav-tujian', 更簿: 'nav-gengbu', 设置: 'nav-shezhi' };
 
 function coinTag(n, sm = false) {
   return h('span', { class: `coin-tag${sm ? ' coin-tag--sm' : ''}` }, h('span', { html: COIN_SVG }), h('b', {}, formatCoins(n)));
 }
 
-/**
- * ctx: { save, adsOn(), persist(syncCloud?), runAd(placement) → Promise<result>, now() → Date,
- *        onStart({ heroId, startWeapon, unlockedWeapons, nightLevel, charm, seed, runRules }), onSettings(settings),
- *        onCosmeticChange?(), cloudState?(), onCloudUpload?(), onCloudPull?(), onQuickCloud?(),
- *        onOpenLeaderboard?(), onOpenCoop?() }
- */
+/** 提炼单行英雄特性摘要，避免长括号说明挤满舞台 */
+function shortHeroTrait(trait) {
+  if (!trait) return '';
+  const cleaned = String(trait).replace(/（[^）]*）/g, '');
+  const colonIdx = cleaned.indexOf('：');
+  if (colonIdx > 0 && cleaned.length > 18) {
+    const head = cleaned.slice(0, colonIdx);
+    const tail = cleaned.slice(colonIdx + 1).split('，')[0];
+    return `${head}·${tail}`;
+  }
+  return cleaned;
+}
+
+/** 夜色难度短标签：寻常夜零赘述，高夜色仅列核心加成 */
+function conciseNightTag(n) {
+  if (n <= 0) return '';
+  const pct = Math.round((B.COIN_REWARD?.nightPct ?? 0.15) * 100 * n);
+  const affix = B.NIGHT_AFFIXES?.[n]?.name;
+  return `铜钱+${pct}%${affix ? ` · ${affix}` : ''}`;
+}
+
 export function renderHub(root, ctx) {
   const { save } = ctx;
   reconcileAchievements(save);
@@ -89,25 +101,22 @@ export function renderHub(root, ctx) {
   let stageCtl = null;
   for (const mid of MAP_IDS) hubBackdrop(mid);
 
-  // ── 1. 顶部极简状态栏 ──
-  const daoEl = h('span', { class: 'hub-dao' }, save.daoName || '守夜打更人');
-  const subLineEl = h('p', { class: 'hub-sub' }, statLine(save));
+  // ── 1. 极简仪表顶栏 ──
+  const daoEl = h('span', { class: 'hub-dao' }, save.daoName || '打更人');
+  const subLineEl = h('p', { class: 'hub-sub' });
   const cloudBtn = h('button', {
     type: 'button',
     class: 'hub-cloud-btn',
     dataset: { action: 'quick-cloud' },
     onClick: async () => {
-      if (ctx.onQuickCloud) {
-        await ctx.onQuickCloud();
-      } else if (ctx.onCloudPull) {
-        await ctx.onCloudPull();
-      }
+      if (ctx.onQuickCloud) await ctx.onQuickCloud();
+      else if (ctx.onCloudPull) await ctx.onCloudPull();
       refresh();
     },
   });
   const coinBox = h('div', { class: 'hub-coins' });
 
-  // ── 2. 居中沉浸动态演武舞台 + 左上每日异事/守夜令横签 + 浮层人物铭牌 + 右侧功能纵栏 ──
+  // ── 2. 净空动态演武舞台 + 左上地界与活动轻签 + 左下人物铭牌 + 右侧功能方章 ──
   const stageCanvas = h('canvas', {
     class: 'hero-stage__canvas',
     width: 680,
@@ -115,9 +124,9 @@ export function renderHub(root, ctx) {
     'aria-label': '当前角色衣冠与本命兵刃演武台',
     onClick: () => guardFeature('market', () => openMarket(getActiveHero())),
   });
-  const dailyStripBox = h('div', { class: 'hub-daily-strip' });
   const mapStripBox = h('div', { class: 'hub-map-strip', role: 'radiogroup', 'aria-label': '选地界' });
-  const stageTopBox = h('div', { class: 'hub-stage-top' }, dailyStripBox, mapStripBox);
+  const dailyStripBox = h('div', { class: 'hub-daily-strip' });
+  const stageTopBox = h('div', { class: 'hub-stage-top' }, mapStripBox, dailyStripBox);
   const heroSpotlightEl = h('div', { class: 'hero-spotlight' });
   const ribbonBox = h('div', { class: 'hub-ribbon', role: 'toolbar', 'aria-label': '更房要务' });
   const stageSection = h('section', { class: 'hub-stage-panel', 'aria-label': '守夜演武台' },
@@ -127,11 +136,10 @@ export function renderHub(root, ctx) {
       heroSpotlightEl,
       ribbonBox));
 
-  // ── 3. 底部备战台（单排头像条 + 横滑兵刃架 + 夜色/护身符行 + 唯一主按钮）──
+  // ── 3. 玄漆备战抽屉（单排人物 + 单行公式表头兵刃架 + 夜色/镇物/护身符 + 唯一朱砂主按钮）──
   const heroRowEl = h('div', { class: 'hero-row', role: 'radiogroup', 'aria-label': '选打更人' });
   const starterHeadSubEl = h('span', { class: 'starter-sec__sub' });
   const starterGridEl = h('div', { class: 'starter-grid', role: 'radiogroup', 'aria-label': '自选起手兵刃' });
-  const starterPlanEl = h('div', { class: 'starter-plan', 'aria-live': 'polite' });
   const runBarEl = h('div', { class: 'hub-run-bar' });
   const footWrap = h('div', { class: 'hub-foot' },
     sealButton('出门打更', () => {
@@ -155,12 +163,11 @@ export function renderHub(root, ctx) {
         h('div', { class: 'starter-sec__head' },
           h('span', { class: 'starter-sec__title' }, '起手兵刃'),
           starterHeadSubEl),
-        starterGridEl,
-        starterPlanEl),
+        starterGridEl),
       runBarEl,
       footWrap));
 
-  // ── 4. 底部暗漆四项导航栏（退居次级，衬托「出门打更」唯一主焦点）──
+  // ── 4. 纯净四项常设底栏 ──
   const navBox = h('nav', { class: 'hub-nav', 'aria-label': '更房常设' });
 
   const el = h('div', { class: 'screen screen--hub' },
@@ -204,17 +211,15 @@ export function renderHub(root, ctx) {
   }
 
   function statLine(s) {
-    if (!s.stats?.runs) return '头一回守夜 · 先出门打一更试试手';
-    const best = s.leaderboard?.bestScore ? ` · 最高 ${formatCoins(s.leaderboard.bestScore)}` : '';
-    return `守 ${s.stats.runs} 夜 · 天亮 ${s.stats.clears} 回${best}`;
+    if (!s.stats?.runs) return '';
+    return `${s.stats.runs}夜 · ${s.stats.clears}胜`;
   }
 
   function cloudLabelText() {
     const st = ctx.cloudState?.() || { available: false };
-    // 玩家视角：只表达「存档是否安全」，不出现「本机/待传」等技术词
     if (!st.available) return '存档';
     if (st.syncing) return '同步中';
-    if (st.lastError) return '同步失败';
+    if (st.lastError) return '未同步';
     if (st.dirty) return '待同步';
     if (st.lastSyncAt > 0 || st.lastUploadAt > 0) return '已同步';
     return '同步';
@@ -252,7 +257,7 @@ export function renderHub(root, ctx) {
   function refreshHeaderAndRibbon() {
     clear(coinBox).appendChild(coinTag(save.coins, true));
     const snSt = getSeasonState(save, ctx.now());
-    const baseDao = save.daoName || '守夜打更人';
+    const baseDao = save.daoName || '打更人';
     daoEl.textContent = snSt.selectedTitleName ? `${baseDao}·${snSt.selectedTitleName}` : baseDao;
     subLineEl.textContent = statLine(save);
     cloudBtn.textContent = cloudLabelText();
@@ -269,7 +274,6 @@ export function renderHub(root, ctx) {
     dailyStripBox.hidden = lkDaily.locked;
     if (!lkDaily.locked) {
       const dcSt = getDailyChallengeState(save, ctx.now());
-      const dcRuleShort = dcSt.rules.map((r) => r.name).join('·');
       dailyStripBox.append(
         h('button', {
           type: 'button',
@@ -277,41 +281,36 @@ export function renderHub(root, ctx) {
           dataset: { action: 'open-daily-challenge' },
           onClick: () => openDailyChallenge(),
         },
-        artImg('pill-yishi', 'hub-daily-pill__ico'),
-        h('span', { class: 'hub-daily-pill__txt' }, '今日异事'),
-        h('small', { class: 'hub-daily-pill__sub' }, dcSt.canEarnFirstReward ? `首胜+${dcSt.firstReward?.coins || 200}` : (dcRuleShort || '冲榜'))),
+        h('span', { class: 'hub-daily-pill__txt' }, '异事')),
         h('button', {
           type: 'button',
-          class: `hub-daily-pill${snSt.claimableCount > 0 || snSt.activeRule ? ' has-reward' : ''}`,
+          class: `hub-daily-pill${snSt.claimableCount > 0 ? ' has-reward' : ''}`,
           dataset: { action: 'open-season' },
           onClick: () => openSeason(),
         },
-        artImg('pill-shouyeling', 'hub-daily-pill__ico'),
         h('span', { class: 'hub-daily-pill__txt' }, '守夜令'),
-        h('small', { class: 'hub-daily-pill__sub' }, snSt.claimableCount > 0
-          ? `可领${snSt.claimableCount}档`
-          : `${snSt.currentTier}/${snSt.maxTier}档`)),
+        h('small', { class: 'hub-daily-pill__sub' }, `${snSt.currentTier}/${snSt.maxTier}`)),
       );
 
       ribbonBox.appendChild(
-        ribbonItem('差事', '', 'open-daily', () => openDaily(), unclaimedDaily, false),
+        ribbonItem('差事', 'open-daily', () => openDaily(), unclaimedDaily, false),
       );
     }
     ribbonBox.append(
-      ribbonItem('鬼市', lkMarket.locked ? lkMarket.label : '', 'open-market', () => guardFeature('market', () => openMarket(getActiveHero())), 0, lkMarket.locked),
-      ribbonItem('功绩', lkAch.locked ? lkAch.label : '', 'open-achievements', () => guardFeature('achievements', () => openAchievements()), lkAch.locked ? 0 : unclaimedAch, lkAch.locked),
-      ribbonItem('天榜', lkLb.locked ? lkLb.label : '', 'open-leaderboard', () => guardFeature('leaderboard', () => {
+      ribbonItem('鬼市', 'open-market', () => guardFeature('market', () => openMarket(getActiveHero())), 0, lkMarket.locked),
+      ribbonItem('功绩', 'open-achievements', () => guardFeature('achievements', () => openAchievements()), lkAch.locked ? 0 : unclaimedAch, lkAch.locked),
+      ribbonItem('天榜', 'open-leaderboard', () => guardFeature('leaderboard', () => {
         if (ctx.onOpenLeaderboard) ctx.onOpenLeaderboard();
         else openLocalLeaderboardFallback();
       }), 0, lkLb.locked),
-      ribbonItem('同守', lkCoop.locked ? lkCoop.label : '', 'open-coop', () => guardFeature('coop', () => {
+      ribbonItem('同守', 'open-coop', () => guardFeature('coop', () => {
         if (ctx.onOpenCoop) ctx.onOpenCoop();
         else openCoopFallback();
       }), 0, lkCoop.locked),
     );
   }
 
-  function ribbonItem(title, sub, action, onClick, badgeCount = 0, locked = false) {
+  function ribbonItem(title, action, onClick, badgeCount = 0, locked = false) {
     const dot = badgeCount > 0
       ? h('span', { class: 'badge-dot', dataset: { badge: String(badgeCount) } }, String(badgeCount))
       : h('span', { class: 'badge-dot', hidden: true }, '0');
@@ -322,9 +321,7 @@ export function renderHub(root, ctx) {
       'aria-label': title,
       onClick,
     },
-    RIBBON_ART[action] ? artImg(RIBBON_ART[action], 'hub-ribbon__art') : null,
     h('b', {}, title),
-    sub ? h('small', {}, sub) : null,
     dot);
   }
 
@@ -351,7 +348,6 @@ export function renderHub(root, ctx) {
     return WEAPON_IDS.filter((wid) => out.has(wid));
   }
 
-  // ───────── 原地刷新备战区与舞台铭牌（零画布重建，丝滑切换动画）─────────
   function renderStart(animateSwitch = false) {
     const activeHero = getActiveHero();
     const unlockedWeapons = getUnlockedWeaponList();
@@ -360,10 +356,9 @@ export function renderHub(root, ctx) {
     const isSig = isHeroSignatureWeapon(activeHero, activeStarter);
     const hero = heroInfo(activeHero);
 
-    // 1. 舞台浮层人物铭牌 + 换装标签 + 本命专精徽章
+    // 1. 舞台左下角色铭牌（精炼为单行特性）
     const sigBadge = isSig
-      ? h('div', { class: 'signature-badge' },
-        h('span', {}, '本命加成'))
+      ? h('div', { class: 'signature-badge' }, h('span', {}, '本命'))
       : h('div', { class: 'signature-badge is-hidden', hidden: true });
 
     clear(heroSpotlightEl).append(
@@ -373,16 +368,16 @@ export function renderHub(root, ctx) {
           type: 'button',
           class: 'hero-stage__wardrobe',
           onClick: () => guardFeature('market', () => openMarket(activeHero)),
-        }, '换装'),
+        }, '衣冠'),
         sigBadge),
       h('p', { class: 'hero-spotlight__trait' },
-        `绝技「${hero.ultName}」· ${hero.trait}`));
+        `${hero.ultName} · ${shortHeroTrait(hero.trait)}`));
 
     if (animateSwitch) {
-      pulseClass(heroSpotlightEl, 'is-popping', 240);
+      pulseClass(heroSpotlightEl, 'is-popping', 200);
     }
 
-    // 1.5 横向滑动地界画卷（青石镇 / 河灯水口）
+    // 1.5 紧凑分段地界切换
     const activeMap = getActiveMap();
     const unlockedMaps = Array.isArray(save.mapsUnlocked) && save.mapsUnlocked.length
       ? save.mapsUnlocked
@@ -392,13 +387,8 @@ export function renderHub(root, ctx) {
       const mCfg = MAPS[mid];
       const mUnlocked = unlockedMaps.includes(mid);
       const mSel = activeMap === mid;
-      // 未解锁只显示「未解锁」，条件在点击时提示；普通地图不加副标题
-      const subText = !mUnlocked
-        ? '未解锁'
-        : mCfg.scoreMul > 1
-          ? `积分×${mCfg.scoreMul.toFixed(2)}`
-          : '';
-      const card = h('button', {
+      const mulTxt = mUnlocked && mCfg.scoreMul > 1 ? `×${mCfg.scoreMul.toFixed(2)}` : '';
+      mapStripBox.appendChild(h('button', {
         type: 'button',
         role: 'radio',
         dataset: { mapId: mid },
@@ -416,19 +406,17 @@ export function renderHub(root, ctx) {
           stageCtl?.triggerBurst();
         },
       },
-      artImg(`thumb-${mid}`, 'hub-map-card__thumb'),
       h('span', { class: 'hub-map-card__name' }, mCfg.name),
-      subText ? h('small', { class: 'hub-map-card__sub' }, subText) : null);
-      mapStripBox.appendChild(card);
+      mulTxt ? h('small', { class: 'hub-map-card__sub' }, mulTxt) : null));
     }
 
-    // 2. 守夜人单行精巧头像条
+    // 2. 守夜人头像列（未解锁仅暗化，去掉零碎“锁”字气泡）
     clear(heroRowEl);
     for (const id of HERO_IDS) {
       const info = heroInfo(id);
       const unlocked = save.unlockedHeroes.includes(id);
       const sel = activeHero === id;
-      const tile = h('button', {
+      heroRowEl.appendChild(h('button', {
         type: 'button',
         role: 'radio',
         dataset: { heroId: id },
@@ -437,8 +425,8 @@ export function renderHub(root, ctx) {
         onClick: () => {
           if (!unlocked) {
             const p = heroUnlockProgress(save, id);
-            const prog = p ? `（进度 ${p.have}/${p.need}）` : '';
-            toast(`未解锁：${info.unlock}${prog}`);
+            const prog = p ? `（${p.have}/${p.need}）` : '';
+            toast(`解锁条件：${info.unlock}${prog}`);
             return;
           }
           if (save.selectedHero === id) return;
@@ -451,15 +439,17 @@ export function renderHub(root, ctx) {
         },
       },
       icon('hero', id, 34, HERO_GLYPH[id]),
-      h('span', { class: 'hero-tile__name' }, info.short),
-      unlocked ? null : h('i', { class: 'hero-tile__lock' }, '锁'));
-      heroRowEl.appendChild(tile);
+      h('span', { class: 'hero-tile__name' }, info.short)));
     }
 
-    // 3. 横向滑动起手兵刃架（本命兵刃与当前已选兵刃置前，切换角色立即可见且永不半截裁切）
-    starterHeadSubEl.textContent = isSig
-      ? '本命加成：伤害+25% 攻速+10%'
-      : `选「${weaponName(hero.weapon)}」可得本命加成`;
+    // 3. 起手兵刃（表头右端直接展示单行流派与开光公式，零套娃卡片）
+    const sTags = weaponTags(activeStarter).map(schoolName).join('·');
+    const sPairId = weaponPairRelic(activeStarter);
+    const formulaParts = [];
+    if (sTags) formulaParts.push(sTags);
+    if (isSig) formulaParts.push('本命+25%');
+    if (sPairId) formulaParts.push(`配${relicName(sPairId)}→${weaponName(activeStarter, true)}`);
+    starterHeadSubEl.textContent = formulaParts.join(' · ');
 
     const rawWeaponIds = [
       ...unlockedWeapons,
@@ -486,7 +476,7 @@ export function renderHub(root, ctx) {
         class: `starter-chip${picked ? ' is-on' : ''}${wSig ? ' is-sig' : ''}${wUnlocked ? '' : ' is-locked'}`,
         onClick: () => {
           if (!wUnlocked) {
-            toast('完成守夜功绩即可解锁此秘器');
+            toast('完成守夜功绩解锁');
             return;
           }
           if (setHeroStarterWeapon(save, activeHero, wid)) {
@@ -499,8 +489,7 @@ export function renderHub(root, ctx) {
       },
       icon('weapon', wid, 26, wName[0]),
       h('span', { class: 'starter-chip__name' }, wName),
-      wSig && wUnlocked ? h('em', { class: 'starter-chip__tag' }, '本命') : null,
-      !wUnlocked ? h('em', { class: 'starter-chip__tag is-lock' }, '功绩') : null);
+      wSig && wUnlocked ? h('em', { class: 'starter-chip__tag' }, '本命') : null);
       if (picked) activeChipEl = chip;
       starterGridEl.appendChild(chip);
     }
@@ -510,25 +499,9 @@ export function renderHub(root, ctx) {
       } catch {}
     }
 
-    // 3b. 起手兵刃构筑速览（流派 · 本命法器 · 阴阳合契终极目标）
-    const sTags = weaponTags(activeStarter);
-    const sPairId = weaponPairRelic(activeStarter);
-    const sFusion = FUSION_IDS.map((fid) => FUSIONS[fid]).find(
-      (f) => f.primaryId === activeStarter || f.secondaryId === activeStarter,
-    );
-    const sPartnerId = sFusion
-      ? (sFusion.primaryId === activeStarter ? sFusion.secondaryId : sFusion.primaryId)
-      : null;
-    clear(starterPlanEl).append(
-      ...sTags.map((t) => h('span', { class: `school-pill school-pill--${t}` }, schoolName(t))),
-      sPairId ? h('span', { class: 'starter-plan__item' }, `配「${relicName(sPairId)}」开光`) : null,
-      sFusion && sPartnerId
-        ? h('span', { class: 'starter-plan__fusion' }, `合「${weaponName(sPartnerId)}」→ ${sFusion.name}`)
-        : null,
-    );
-
-    // 4. 夜色难度与护身符同排紧凑配置（永远在首屏可见）
+    // 4. 夜色、镇物与护身符单行配置
     const n = Math.min(save.selectedNight, save.nightUnlocked);
+    const nTag = conciseNightTag(n);
     const nightEl = h('div', { class: 'night' },
       h('button', {
         type: 'button', class: 'night__arrow', 'aria-label': '夜色降一级', disabled: n <= 0,
@@ -536,7 +509,7 @@ export function renderHub(root, ctx) {
       }, '‹'),
       h('div', { class: 'night__mid' },
         h('p', { class: 'night__name' }, nightLabel(n)),
-        h('p', { class: 'night__desc' }, nightDesc(n))),
+        nTag ? h('p', { class: 'night__desc' }, nTag) : null),
       h('button', {
         type: 'button', class: 'night__arrow', 'aria-label': '夜色升一级', disabled: n >= save.nightUnlocked,
         onClick: () => { save.selectedNight = Math.min(save.nightUnlocked, n + 1); ctx.persist(false); renderStart(false); },
@@ -555,8 +528,8 @@ export function renderHub(root, ctx) {
         class: `charm-pick${charmPick ? ' is-on' : ''}`,
         onClick: () => { charmPick = opts[(idx + 1) % opts.length]; renderStart(false); },
       },
-      h('span', { class: 'charm-pick__label' }, '护身符'),
-      h('span', { class: 'charm-pick__val' }, charmPick ? `${relicName(charmPick)}×${counts[charmPick]}` : '不带'));
+      h('span', { class: 'charm-pick__label' }, '护身'),
+      h('span', { class: 'charm-pick__val' }, charmPick ? `${relicName(charmPick)}×${counts[charmPick]}` : '无'));
     }
 
     const ownedCurios = Array.isArray(save.curios?.owned) ? save.curios.owned : [];
@@ -564,24 +537,20 @@ export function renderHub(root, ctx) {
     const lkShopForBar = getHubFeatureLock(save, 'shop');
     let curioBtn = null;
     if (ownedCurios.length > 0 || !lkShopForBar.locked) {
-      const eqLabel = eqCurios.length
-        ? eqCurios.map((cid) => CURIOS[cid]?.name?.slice(0, 4) || cid).join('·')
-        : (ownedCurios.length ? `可佩(${ownedCurios.length})` : '未佩');
       curioBtn = h('button', {
         type: 'button',
         dataset: { action: 'open-curios' },
         class: `curio-pick${eqCurios.length ? ' is-on' : ''}`,
         onClick: () => guardFeature('shop', () => openShop('curios')),
       },
-      h('span', { class: 'charm-pick__label' }, `镇物 ${eqCurios.length}/${MAX_EQUIPPED_CURIOS}`),
-      h('span', { class: 'charm-pick__val' }, eqLabel));
+      h('span', { class: 'charm-pick__label' }, '镇物'),
+      h('span', { class: 'charm-pick__val' }, `${eqCurios.length}/${MAX_EQUIPPED_CURIOS}`));
     }
 
     clear(runBarEl).append(...[nightEl, curioBtn, charmBtn].filter(Boolean));
     ensureStage();
   }
 
-  // ───────── 底部固定四项入口（暗漆沉稳风，100% 兼容旧冒烟与 E2E）─────────
   function renderNav() {
     clear(navBox);
     const st = getCheckinState(save, ctx.now());
@@ -598,13 +567,14 @@ export function renderHub(root, ctx) {
       })
     );
     navBox.append(
-      navSeal('加点', lkShop.locked ? lkShop.label : (canAffordShop ? '可升' : ''), () => guardFeature('shop', () => openShop()), canAffordShop, undefined, lkShop.locked),
-      navSeal('图鉴', lkCodex.locked ? lkCodex.label : '', () => guardFeature('codex', () => openCodex(root, save)), false, '百物谱图鉴', lkCodex.locked),
-      navSeal('更簿', st.canClaim ? '可签到' : '签到', () => openCheckin(), st.canClaim),
-      navSeal('设置', '', () => openSettings()));
+      navSeal('加点', () => guardFeature('shop', () => openShop()), canAffordShop, undefined, lkShop.locked),
+      navSeal('图鉴', () => guardFeature('codex', () => openCodex(root, save)), false, '百物谱图鉴', lkCodex.locked),
+      navSeal('更簿', () => openCheckin(), st.canClaim),
+      navSeal('设置', () => openSettings()));
   }
-  function navSeal(text, sub, onClick, dot = false, label = undefined, locked = false) {
-    return sealButton(h('span', { class: 'nav-seal' }, NAV_ART[text] ? artImg(NAV_ART[text], 'nav-seal__ico') : null, h('b', {}, text), sub ? h('small', {}, sub) : null), onClick, {
+
+  function navSeal(text, onClick, dot = false, label = undefined, locked = false) {
+    return sealButton(h('span', { class: 'nav-seal' }, NAV_ART[text] ? artImg(NAV_ART[text], 'nav-seal__ico') : null, h('b', {}, text)), onClick, {
       kind: 'square',
       cls: `hub-dock-btn${dot ? ' has-dot' : ''}${locked ? ' is-coach-locked' : ''}`,
       label,
@@ -620,7 +590,6 @@ export function renderHub(root, ctx) {
     renderNav();
   }
 
-  // ───────── 鬼市商铺 ─────────
   function openMarket(initialHero = 'all') {
     return openCosmeticShop(root, {
       save,
@@ -638,7 +607,6 @@ export function renderHub(root, ctx) {
     });
   }
 
-  // ───────── 守夜功绩 ─────────
   function openAchievements() {
     return openAchievementsModal(root, {
       save,
@@ -655,7 +623,6 @@ export function renderHub(root, ctx) {
     });
   }
 
-  // ───────── 每日差事与周赏供盒 ─────────
   function openDaily() {
     return openDailyModal(root, {
       save,
@@ -674,7 +641,6 @@ export function renderHub(root, ctx) {
     });
   }
 
-  // ───────── 每日异事挑战 ─────────
   function openDailyChallenge() {
     return openDailyChallengeModal(root, {
       save,
@@ -701,7 +667,6 @@ export function renderHub(root, ctx) {
     });
   }
 
-  // ───────── 守夜令（30档免费通行证与血月守夜）─────────
   function openSeason() {
     return openSeasonModal(root, {
       save,
@@ -722,7 +687,6 @@ export function renderHub(root, ctx) {
     });
   }
 
-  // ───────── 五更守夜总榜本地荣誉榜（兜底）─────────
   function openLocalLeaderboardFallback() {
     let v;
     let col = 'public';
@@ -730,7 +694,7 @@ export function renderHub(root, ctx) {
     const bodyBox = h('div', { class: 'lb-local-list' });
     const renderLb = () => {
       clear(tabBar);
-      for (const [id, label] of [['public', '全服总榜'], ['friends', '好友榜']]) {
+      for (const [id, label] of [['public', '全服'], ['friends', '好友']]) {
         tabBar.appendChild(h('button', {
           type: 'button',
           role: 'tab',
@@ -742,45 +706,41 @@ export function renderHub(root, ctx) {
       }
       clear(bodyBox);
       const hist = Array.isArray(save.leaderboard?.history) ? save.leaderboard.history : [];
-      bodyBox.appendChild(h('p', { class: 'muted', style: { textAlign: 'center', marginBottom: '8px' } },
-        col === 'friends' ? '当前为本机荣誉榜记录（连接 TapTap 后可查看好友排行）' : '本机五更守夜荣誉榜'));
       if (!hist.length) {
-        bodyBox.appendChild(h('p', { class: 'dialog-text muted' }, '尚无守夜战绩，出门守过一局即刻登榜。'));
+        bodyBox.appendChild(h('p', { class: 'lb-empty muted' }, '暂无战绩记录'));
       } else {
         hist.slice(0, 10).forEach((row, idx) => {
           bodyBox.appendChild(h('div', { class: 'shop-row' },
             h('span', { class: 'stamp stamp--sm' }, String(idx + 1)),
             h('div', { class: 'shop-row__main' },
               h('p', { class: 'shop-row__name' }, `${row.daoName || save.daoName} · ${heroInfo(row.heroId).short}`),
-              h('p', { class: 'shop-row__flavor' }, `${nightLabel(row.nightLevel || 0)} · 斩祟 ${row.kills} · ${formatTime(row.timeSec)}`)),
-            h('b', {}, `${formatCoins(row.score)}分`)));
+              h('p', { class: 'shop-row__flavor' }, `${nightLabel(row.nightLevel || 0)} · 斩 ${row.kills} · ${formatTime(row.timeSec)}`)),
+            h('b', {}, `${formatCoins(row.score)}`)));
         });
         applyStagger(bodyBox, '.shop-row', 8);
       }
     };
     renderLb();
     v = veil(root, scroll({
-      title: '五更守夜总榜',
-      sub: `本机最高 ${formatCoins(save.leaderboard?.bestScore || 0)} 分`,
+      title: '五更天榜',
+      sub: save.leaderboard?.bestScore ? `最高 ${formatCoins(save.leaderboard.bestScore)}` : '',
       cls: 'scroll--dialog scroll--tall leaderboard-modal',
       body: h('div', { class: 'pause-body' }, tabBar, bodyBox),
-      footer: [sealButton('合卷回去', () => v.close(), { kind: 'ghost', dataset: { action: 'close-leaderboard' } })],
+      footer: [sealButton('返回', () => v.close(), { kind: 'ghost', dataset: { action: 'close-leaderboard' } })],
     }), { onBackdrop: () => v.close() });
   }
 
-  // ───────── 同守五更联机面板占位（兜底）─────────
   function openCoopFallback() {
     let v;
     v = veil(root, scroll({
       title: '同守五更',
-      sub: '二至四人结伴巡街 · 倒地画阵互救',
       cls: 'scroll--dialog coop-modal',
-      body: h('p', { class: 'dialog-text' }, '同守五更联机更房筹备就绪，可邀道友共御长夜。'),
-      footer: [sealButton('合卷回去', () => v.close(), { kind: 'ghost', dataset: { action: 'close-coop' } })],
+      body: h('p', { class: 'dialog-text' }, '二至四人结伴巡夜，倒地可画阵互救。'),
+      footer: [sealButton('返回', () => v.close(), { kind: 'ghost', dataset: { action: 'close-coop' } })],
     }), { onBackdrop: () => v.close() });
   }
 
-  // ───────── 加点与司天命盘（基础修行 8 项 + 三脉秘传星盘 + 永久镇物法宝）─────────
+  // ───────── 修行（去闲聊台词，仅呈核心数值梯度）─────────
   function openShop(initialTab = 'base') {
     let v;
     let activeTab = ['base', 'astrolabe', 'curios'].includes(initialTab) ? initialTab : 'base';
@@ -799,29 +759,25 @@ export function renderHub(root, ctx) {
         const cur = lv > 0 ? describeLevel(it.id, lv) : '';
         const nxt = lv < it.maxLevel ? describeLevel(it.id, lv + 1) : '';
         const effect = !cur ? (it.desc || '')
-          : nxt && nxt !== cur ? `现 ${cur} → 下级 ${nxt.replace(/^\S+\s*/, '')}` : `现 ${cur}`;
-        const row = h('div', { class: 'shop-row' },
+          : nxt && nxt !== cur ? `${cur} → ${nxt.replace(/^\S+\s*/, '')}` : cur;
+        list.appendChild(h('div', { class: 'shop-row' },
           h('div', { class: 'shop-row__main' },
             h('p', { class: 'shop-row__name' }, it.name || copy.name || it.id, pips),
-            h('p', { class: 'shop-row__flavor' }, copy.flavor || ''),
             h('p', { class: 'shop-row__eff' }, effect)),
           cost === null
-            ? h('span', { class: 'stamp stamp--sm' }, '满')
+            ? h('span', { class: 'stamp stamp--sm stamp--ink' }, '满')
             : sealButton(h('span', { class: 'buy' }, h('b', {}, '升'), h('small', {}, String(cost))), () => {
               const r = buyLevel(save, it.id);
-              if (!r.ok) { toast(r.reason === 'coins' ? `铜钱不够，还差 ${cost - save.coins}` : '已经满了'); return; }
+              if (!r.ok) { toast(r.reason === 'coins' ? `还差 ${cost - save.coins} 铜钱` : '已满级'); return; }
               ctx.persist(true);
-              toast(`${it.name || copy.name}升到${cnNum(r.level)}级`);
+              toast(`${it.name || copy.name} ${cnNum(r.level)}级`);
               render(false);
               refresh();
-            }, { kind: 'small', disabled: save.coins < cost, label: `${it.name} 升级，${cost} 铜钱` }));
-        list.appendChild(row);
+            }, { kind: 'small', disabled: save.coins < cost, label: `${it.name} 升级，${cost} 铜钱` })));
       }
     };
 
     const renderAstrolabeTab = () => {
-      list.appendChild(h('p', { class: 'astrolabe-intro muted' },
-        '点亮三脉星宿永久强化身法、百器与街巷杀伐；修至肆阶即得本脉独门秘传。'));
       for (const bid of ASTROLABE_IDS) {
         const br = ASTROLABE_BRANCHES[bid];
         const lv = getAstrolabeLevel(save, bid);
@@ -832,27 +788,25 @@ export function renderHub(root, ctx) {
           br.tiers.map((t) => h('div', {
             class: `astrolabe-tier${lv >= t.level ? ' is-lit' : ''}${t.keystone ? ' is-keystone' : ''}`,
           },
-          h('span', { class: 'astrolabe-tier__badge' }, t.keystone ? '肆阶秘传' : `${cnNum(t.level)}阶`),
+          h('span', { class: 'astrolabe-tier__badge' }, t.keystone ? '秘传' : `${cnNum(t.level)}阶`),
           h('b', { class: 'astrolabe-tier__name' }, t.name),
           h('span', { class: 'astrolabe-tier__desc' }, t.desc))));
 
-        const card = h('div', { class: 'astrolabe-card', dataset: { astrolabeBranch: bid } },
+        list.appendChild(h('div', { class: 'astrolabe-card', dataset: { astrolabeBranch: bid } },
           h('div', { class: 'astrolabe-card__head' },
-            h('div', {},
-              h('p', { class: 'shop-row__name' }, br.name, h('small', { class: 'astrolabe-sub' }, br.subtitle), pips)),
+            h('p', { class: 'shop-row__name' }, br.name, pips, h('small', { class: 'astrolabe-sub' }, br.subtitle)),
             cost === null
-              ? h('span', { class: 'stamp stamp--sm' }, '圆满')
+              ? h('span', { class: 'stamp stamp--sm stamp--ink' }, '满')
               : sealButton(h('span', { class: 'buy' }, h('b', {}, '点星'), h('small', {}, String(cost))), () => {
                 const r = buyAstrolabeLevel(save, bid);
-                if (!r.ok) { toast(r.reason === 'coins' ? `铜钱不够，还差 ${cost - save.coins}` : '此脉已圆满'); return; }
+                if (!r.ok) { toast(r.reason === 'coins' ? `还差 ${cost - save.coins} 铜钱` : '已满阶'); return; }
                 ctx.persist(true);
                 const tierInfo = br.tiers[r.level - 1];
-                toast(`${br.name}点亮「${tierInfo?.name || r.level}」`);
+                toast(`${br.name} · ${tierInfo?.name || r.level}`);
                 render(false);
                 refresh();
               }, { kind: 'small', disabled: save.coins < cost, dataset: { buyAstrolabe: bid } })),
-          tiersEl);
-        list.appendChild(card);
+          tiersEl));
       }
     };
 
@@ -860,20 +814,19 @@ export function renderHub(root, ctx) {
       const owned = new Set(Array.isArray(save.curios?.owned) ? save.curios.owned : []);
       const equipped = Array.isArray(save.curios?.equipped) ? save.curios.equipped : [];
       list.appendChild(h('div', { class: 'curio-head-banner' },
-        h('b', {}, `当前佩挂 ${equipped.length}/${MAX_EQUIPPED_CURIOS}`),
-        h('span', {}, '永久镇物随身入局，绝不消耗；击败夜主或铜钱铸造皆可收入囊中')));
+        h('b', {}, `已佩 ${equipped.length}/${MAX_EQUIPPED_CURIOS}`),
+        h('span', {}, '永久随身，入局不耗')));
 
       for (const cid of CURIO_IDS) {
         const def = CURIOS[cid];
         const isOwned = owned.has(cid);
         const isEq = equipped.includes(cid);
-        let actionEl;
-        if (isOwned) {
-          actionEl = sealButton(isEq ? '已佩挂' : '佩挂', () => {
+        const actionEl = isOwned
+          ? sealButton(isEq ? '已佩' : '佩挂', () => {
             const res = toggleEquipCurio(save, cid);
             if (res.ok) {
               ctx.persist(true);
-              toast(res.equipped ? `已佩挂「${def.name}」` : `已卸下「${def.name}」`);
+              toast(res.equipped ? `已佩「${def.name}」` : `已卸「${def.name}」`);
               render(false);
               refresh();
             }
@@ -881,20 +834,18 @@ export function renderHub(root, ctx) {
             kind: 'small',
             cls: isEq ? 'is-equipped-curio' : '',
             dataset: { equipCurio: cid },
-          });
-        } else {
-          actionEl = sealButton(h('span', { class: 'buy' }, h('b', {}, '铸造'), h('small', {}, String(def.cost))), () => {
+          })
+          : sealButton(h('span', { class: 'buy' }, h('b', {}, '铸'), h('small', {}, String(def.cost))), () => {
             const res = buyCurio(save, cid);
             if (!res.ok) {
-              toast(res.reason === 'coins' ? `铜钱不够，还差 ${def.cost - save.coins}` : '已拥有该镇物');
+              toast(res.reason === 'coins' ? `还差 ${def.cost - save.coins} 铜钱` : '已拥有');
               return;
             }
             ctx.persist(true);
-            toast(`铸成永久镇物「${def.name}」${res.equipped ? '并已佩挂' : ''}`);
+            toast(`铸成「${def.name}」`);
             render(false);
             refresh();
           }, { kind: 'small', disabled: save.coins < def.cost, dataset: { buyCurio: cid } });
-        }
 
         list.appendChild(h('div', {
           class: `curio-row${isOwned ? ' is-owned' : ''}${isEq ? ' is-equipped' : ''}`,
@@ -903,7 +854,7 @@ export function renderHub(root, ctx) {
         h('div', { class: 'shop-row__main' },
           h('p', { class: 'shop-row__name' },
             def.name,
-            isEq ? h('span', { class: 'stamp stamp--sm' }, '佩') : (isOwned ? h('span', { class: 'codex-tag is-on' }, '已藏') : null)),
+            isEq ? h('span', { class: 'codex-tag is-on' }, '佩挂中') : null),
           h('p', { class: 'shop-row__eff' }, def.desc),
           !isOwned ? h('p', { class: 'shop-row__flavor' }, def.unlockHint) : null),
         actionEl));
@@ -922,15 +873,15 @@ export function renderHub(root, ctx) {
             ctx.onCloudFlush?.();
             openMarket(getActiveHero());
           },
-        }, '前往鬼市衣冠 ›'),
+        }, '鬼市衣冠 ›'),
       );
       clear(tabBar);
       const eqCount = Array.isArray(save.curios?.equipped) ? save.curios.equipped.length : 0;
       const astSum = ASTROLABE_IDS.reduce((s, id) => s + getAstrolabeLevel(save, id), 0);
       for (const [tid, tLabel] of [
-        ['base', '基础修行'],
-        ['astrolabe', `三脉星盘 ${astSum}/12`],
-        ['curios', `镇物法宝 ${eqCount}/${MAX_EQUIPPED_CURIOS}`],
+        ['base', '筋骨'],
+        ['astrolabe', `星盘 ${astSum}/12`],
+        ['curios', `镇物 ${eqCount}/${MAX_EQUIPPED_CURIOS}`],
       ]) {
         tabBar.appendChild(h('button', {
           type: 'button',
@@ -960,15 +911,14 @@ export function renderHub(root, ctx) {
     };
     render(true);
     v = veil(root, scroll({
-      title: '修行与命盘',
-      sub: '修筋骨、点星宿、佩镇物，万古常存',
+      title: '修行',
       cls: 'scroll--dialog scroll--tall shop-astrolabe-modal',
       body: [head, tabBar, list],
-      footer: [sealButton('回去', closeShop, { kind: 'ghost', dataset: { action: 'close-modal' } })],
+      footer: [sealButton('返回', closeShop, { kind: 'ghost', dataset: { action: 'close-modal' } })],
     }), { onBackdrop: closeShop });
   }
 
-  // ───────── 更簿 ─────────
+  // ───────── 更簿（7 日签到）─────────
   function openCheckin() {
     let v;
     const body = h('div', { class: 'checkin' });
@@ -982,31 +932,31 @@ export function renderHub(root, ctx) {
         if (r.coins) lines.push(`铜钱 ${r.coins}`);
         if (r.charms) lines.push('护身符');
         if (r.cosmetic) lines.push(r.cosmeticItem ? r.cosmeticItem.name : '铜钱 150');
-        const cell = h('div', {
+        grid.appendChild(h('div', {
           class: `checkin-cell${r.claimed ? ' is-claimed' : ''}${r.current ? ' is-current' : ''}${r.cosmetic ? ' is-big' : ''}`,
         },
         h('span', { class: 'checkin-cell__day' }, `第${cnNum(r.day)}日`),
         h('span', { class: 'checkin-cell__gift' }, lines.map((t) => h('span', {}, t))),
-        r.claimed ? h('i', { class: 'stamp stamp--sm checkin-cell__stamp' }, '押') : null);
-        grid.appendChild(cell);
+        r.claimed ? h('i', { class: 'stamp stamp--xs checkin-cell__stamp' }, '签') : null));
       }
       if (stagger) applyStagger(grid, '.checkin-cell', 7);
-      body.append(grid, h('p', { class: 'checkin-note' },
-        st.rollback ? `簿上记着 ${save.checkin.lastClaimDate}，比今天还晚。等日子走到了再来。`
-          : st.claimedToday ? '今日已画押，明日再来。'
-            : '断了不要紧，下回接着往下记。'));
+      const noteTxt = st.rollback ? `日期异常（上次 ${save.checkin.lastClaimDate}）`
+        : st.claimedToday ? '今日已签'
+          : '';
+      body.appendChild(grid);
+      if (noteTxt) body.appendChild(h('p', { class: 'checkin-note' }, noteTxt));
 
       clear(foot);
       if (st.canClaim) {
         const claim = (doubled) => {
           const r = claimCheckin(save, ctx.now(), doubled);
-          if (!r.ok) { toast('今日领不了'); return; }
+          if (!r.ok) { toast('今日不可领'); return; }
           ctx.persist(true);
-          toast(rewardText(r), 2600);
+          toast(rewardText(r), 2200);
           render(false);
           refresh();
         };
-        foot.appendChild(sealButton('画押领取', () => claim(false)));
+        foot.appendChild(sealButton('签到领取', () => claim(false)));
         if (canShowCheckinDouble(ctx.adsOn(), st)) {
           foot.appendChild(adButton('看广告 · 双倍领取', async () => {
             const res = await ctx.runAd('checkinDouble');
@@ -1014,12 +964,11 @@ export function renderHub(root, ctx) {
           }));
         }
       }
-      foot.appendChild(sealButton('回去', () => { v.close(); ctx.onCloudFlush?.(); }, { kind: 'ghost', dataset: { action: 'close-modal' } }));
+      foot.appendChild(sealButton('返回', () => { v.close(); ctx.onCloudFlush?.(); }, { kind: 'ghost', dataset: { action: 'close-modal' } }));
     };
     render(true);
     v = veil(root, scroll({
       title: '更簿',
-      sub: '七日一轮，第七日有好东西',
       cls: 'scroll--dialog',
       body,
       footer: [foot],
@@ -1033,10 +982,10 @@ export function renderHub(root, ctx) {
     for (const c of r.charms) counts[c.relicId] = (counts[c.relicId] || 0) + 1;
     for (const [id, k] of Object.entries(counts)) parts.push(`${CHARM_LABEL(id)}${k > 1 ? ' ×' + k : ''}`);
     if (r.cosmetic) parts.push(r.cosmetic.name);
-    return `领到 ${parts.join('、')}${r.doubled ? '（双倍）' : ''}`;
+    return `获得 ${parts.join('、')}${r.doubled ? '（双倍）' : ''}`;
   }
 
-  // ───────── 设置（含 TapTap 云存档 v3）─────────
+  // ───────── 设置 ─────────
   function openSettings() {
     let v;
     const cloudBox = h('div', { class: 'cloud-box' });
@@ -1044,13 +993,13 @@ export function renderHub(root, ctx) {
     const renderCloud = () => {
       clear(cloudBox);
       const st = ctx.cloudState?.() || { available: false };
-      let desc = '本机已自动保存 · 在 TapTap 客户端打开可跨设备云同步';
+      let desc = '本机自动保存';
       if (st.available) {
-        if (st.syncing) desc = '正在与 TapTap 云端同步……';
-        else if (st.dirty && st.cooldownSec > 0) desc = `本机已存 · 约 ${st.cooldownSec} 秒后自动同步至云端`;
-        else if (st.lastError) desc = '云端暂忙，本机存档完好，可稍后再试';
-        else if (st.lastSyncAt > 0 || st.lastUploadAt > 0) desc = '已连接 TapTap 云存档 · v3 进度已同步';
-        else desc = '已连接 TapTap 云存档 · 换设备也能接着守';
+        if (st.syncing) desc = '正在同步云端…';
+        else if (st.dirty && st.cooldownSec > 0) desc = `本机已存 · ${st.cooldownSec}秒后自动同步`;
+        else if (st.lastError) desc = '云端暂忙，本机存档完好';
+        else if (st.lastSyncAt > 0 || st.lastUploadAt > 0) desc = 'TapTap 云存档已同步';
+        else desc = '已连接 TapTap 云存档';
       }
       cloudBox.appendChild(h('p', { class: 'cloud-box__title' }, '云存档'));
       cloudBox.appendChild(h('p', { class: 'cloud-box__desc' }, desc));
@@ -1087,7 +1036,7 @@ export function renderHub(root, ctx) {
           h('button', { type: 'button', class: 'link-btn', onClick: () => showPrivacyDialog(root) }, '隐私政策'),
           h('button', { type: 'button', class: 'link-btn', onClick: () => showAgeDialog(root) }, '适龄提示 12+')),
       ],
-      footer: [sealButton('好了', () => v.close(), { dataset: { action: 'close-modal' } })],
+      footer: [sealButton('完成', () => v.close(), { dataset: { action: 'close-modal' } })],
     }), { onBackdrop: () => v.close() });
   }
 
@@ -1098,11 +1047,11 @@ export function renderHub(root, ctx) {
     teardown: destroyStage,
     openCheckin,
     openShop,
+    openSettings,
     openMarket,
     openAchievements,
     openDaily,
     openDailyChallenge,
     openSeason,
-    openCodex: () => openCodex(root, save),
   };
 }

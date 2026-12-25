@@ -1,4 +1,4 @@
-// 守夜功绩卷轴弹窗（F9：20 项分类功绩、数值进度条、新兵刃/典藏皮肤/玄霜特效/铜钱一键领赏）
+// 守夜功绩弹窗（极简暗漆版）
 import {
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENTS,
@@ -54,7 +54,7 @@ function skinRewardBadgeIcon(skinId) {
   const def = getSkinDef(skinId, 'zhou');
   const url = achSkinThumbCache.get(def.id) || bakeAchSkinURL(def);
   if (!url) return h('i', { class: 'stamp stamp--sm' }, '衣');
-  const imgEl = h('img', { class: 'icon', src: url, width: 42, height: 42, alt: '' });
+  const imgEl = h('img', { class: 'icon', src: url, width: 38, height: 38, alt: '' });
   if (!achSkinThumbCache.has(def.id)) {
     preloadHeroSkinImage(def.heroId, def.id).then(() => {
       const next = achSkinThumbCache.get(def.id) || bakeAchSkinURL(def);
@@ -66,26 +66,19 @@ function skinRewardBadgeIcon(skinId) {
 
 function renderRewardIcon(ach) {
   const rw = ach.reward;
-  if (rw.type === 'weapon' && rw.weaponId) {
-    return icon('weapon', rw.weaponId, 42, '剑');
-  }
-  if (rw.type === 'skin' && rw.skinId) {
-    return skinRewardBadgeIcon(rw.skinId);
-  }
-  if (rw.type === 'vfx') {
-    return h('i', { class: 'stamp stamp--sm' }, '芒');
-  }
-  return icon('coin', 'coin', 38, '赏');
+  if (rw.type === 'weapon' && rw.weaponId) return icon('weapon', rw.weaponId, 36, '剑');
+  if (rw.type === 'skin' && rw.skinId) return skinRewardBadgeIcon(rw.skinId);
+  if (rw.type === 'vfx') return h('i', { class: 'stamp stamp--sm' }, '芒');
+  return icon('coin', 'coin', 34, '赏');
 }
 
-// 进度数字按玩家习惯显示：大数用「万/亿」，时长用「分:秒」，只有达成/未达成两态的不显示数字
 const TIME_ACH_OFFSET = { endless10: 'endless', endless15: 0 };
 const BINARY_ACH = new Set(['noBun480', 'firstClear']);
 
 function shortNum(n) {
   const v = Math.max(0, Math.floor(Number(n) || 0));
-  if (v >= 1e8) return `${+(v / 1e8).toFixed(v % 1e8 ? 1 : 0)} 亿`;
-  if (v >= 1e4) return `${+(v / 1e4).toFixed(v % 1e4 ? 1 : 0)} 万`;
+  if (v >= 1e8) return `${+(v / 1e8).toFixed(v % 1e8 ? 1 : 0)}亿`;
+  if (v >= 1e4) return `${+(v / 1e4).toFixed(v % 1e4 ? 1 : 0)}万`;
   return formatCoins(v);
 }
 
@@ -97,12 +90,11 @@ function mmss(sec) {
 function formatProgress(ach, st) {
   if (BINARY_ACH.has(ach.id)) return '';
   if (Object.hasOwn(TIME_ACH_OFFSET, ach.id)) {
-    // 残夜十分钟：只计进入残夜之后的时长（目标 = 主线时长 + 600 秒）
     const offset = TIME_ACH_OFFSET[ach.id] === 'endless' ? Math.max(0, st.target - 600) : 0;
     const cur = Math.min(st.target, st.current) - offset;
-    return `${mmss(Math.max(0, cur))} / ${mmss(st.target - offset)}`;
+    return `${mmss(Math.max(0, cur))}/${mmss(st.target - offset)}`;
   }
-  return `${shortNum(Math.min(st.current, st.target))} / ${shortNum(st.target)}`;
+  return `${shortNum(Math.min(st.current, st.target))}/${shortNum(st.target)}`;
 }
 
 export function openAchievementsModal(root, { save, persist, onRewardClaimed, tapAchievements } = {}) {
@@ -114,11 +106,6 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
   const catBar = h('div', { class: 'ach-tabs', role: 'tablist', 'aria-label': '守夜功绩分类' });
   const listBox = h('div', { class: 'ach-list' });
   const rowMap = new Map();
-
-  function formatRewardToast(rw) {
-    if (!rw) return '已领功绩赏格';
-    return `功绩领赏：${rw.label}`;
-  }
 
   function ensureRow(ach) {
     let entry = rowMap.get(ach.id);
@@ -135,25 +122,18 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
     const actHolder = h('div', { class: 'ach-row__act' });
 
     const ds = { achievementId: ach.id, category: ach.category };
-    if (ach.reward.type === 'weapon' && ach.reward.weaponId) {
-      ds.rewardWeapon = ach.reward.weaponId;
-    }
-    if (ach.reward.type === 'skin' && ach.reward.skinId) {
-      ds.rewardSkin = ach.reward.skinId;
-    }
+    if (ach.reward.type === 'weapon' && ach.reward.weaponId) ds.rewardWeapon = ach.reward.weaponId;
+    if (ach.reward.type === 'skin' && ach.reward.skinId) ds.rewardSkin = ach.reward.skinId;
 
-    const row = h('div', {
-      class: 'achievement-row',
-      dataset: ds,
-    },
-    h('div', { class: 'ach-row__ico' }, renderRewardIcon(ach)),
-    h('div', { class: 'ach-row__main' },
-      h('p', { class: 'ach-row__title' },
-        h('b', { class: 'ach-row__name' }, ach.name),
-        h('span', { class: `ach-reward ach-reward--${ach.reward.type}` }, ach.reward.label)),
-      h('p', { class: 'ach-row__desc' }, ach.desc),
-      h('div', { class: 'ach-row__prog' }, barTrack, progText)),
-    actHolder);
+    const row = h('div', { class: 'achievement-row', dataset: ds },
+      h('div', { class: 'ach-row__ico' }, renderRewardIcon(ach)),
+      h('div', { class: 'ach-row__main' },
+        h('p', { class: 'ach-row__title' },
+          h('b', { class: 'ach-row__name' }, ach.name),
+          h('span', { class: `ach-reward ach-reward--${ach.reward.type}` }, ach.reward.label)),
+        h('p', { class: 'ach-row__desc' }, ach.desc),
+        h('div', { class: 'ach-row__prog' }, barTrack, progText)),
+      actHolder);
 
     entry = { ach, row, progText, barTrack, barFill, actHolder };
     rowMap.set(ach.id, entry);
@@ -175,7 +155,7 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
 
     clear(actHolder);
     if (st.claimed) {
-      actHolder.appendChild(h('i', { class: 'stamp stamp--sm' }, '已领'));
+      actHolder.appendChild(h('span', { class: 'daily-task__done' }, '已领'));
     } else if (st.claimable) {
       actHolder.appendChild(h('button', {
         type: 'button',
@@ -187,7 +167,7 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
           tapAchievements?.unlock?.(ach.id, { silent: true });
           persist?.(true);
           onRewardClaimed?.(res);
-          toast(formatRewardToast(res.reward));
+          toast(res.reward ? `领赏：${res.reward.label}` : '已领赏');
           refreshAll();
         },
       }, '领赏'));
@@ -201,7 +181,7 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
     clear(summaryBar);
     summaryBar.append(
       h('div', { class: 'ach-head__meta' },
-        h('span', { class: 'ach-head__stat' }, `已达成 ${unlockedCnt} / ${ACHIEVEMENTS.length}`),
+        h('span', { class: 'ach-head__stat' }, `${unlockedCnt} / ${ACHIEVEMENTS.length}`),
         h('span', { class: 'coin-tag coin-tag--sm' },
           h('span', { html: COIN_SVG }),
           h('b', {}, formatCoins(save.coins)))),
@@ -217,13 +197,13 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
           persist?.(true);
           onRewardClaimed?.(res);
           const parts = [];
-          if (res.weaponsUnlocked.length) parts.push(`新兵刃 ×${res.weaponsUnlocked.length}`);
-          if (res.cosmeticsUnlocked.length) parts.push(`典藏外观 ×${res.cosmeticsUnlocked.length}`);
-          if (res.coinsGained > 0) parts.push(`铜钱 +${res.coinsGained}`);
-          toast(`一键领赏：${parts.join(' · ') || `${res.claimed.length} 项功绩`}`);
+          if (res.weaponsUnlocked.length) parts.push(`兵刃×${res.weaponsUnlocked.length}`);
+          if (res.cosmeticsUnlocked.length) parts.push(`外观×${res.cosmeticsUnlocked.length}`);
+          if (res.coinsGained > 0) parts.push(`铜钱+${res.coinsGained}`);
+          toast(parts.join(' · ') || `已领 ${res.claimed.length} 项`);
           refreshAll();
         },
-      }, unclaimedCnt > 0 ? `一键领赏 (${unclaimedCnt})` : '暂无可领'),
+      }, unclaimedCnt > 0 ? `一键领赏 (${unclaimedCnt})` : '无待领'),
     );
 
     clear(catBar);
@@ -268,31 +248,29 @@ export function openAchievementsModal(root, { save, persist, onRewardClaimed, ta
 
   function handleOpenTapNative() {
     if (!tapAchievements || !tapAchievements.isAvailable()) {
-      toast('暂时无法打开，请稍后重试');
+      toast('暂不可用');
       return;
     }
     const res = tapAchievements.openNativeAchievements(save);
-    if (!res.ok) toast('暂时无法打开，请稍后重试');
+    if (!res.ok) toast('暂不可用');
   }
 
   let v = null;
-  // 次级入口：仅在 TapTap 内可用时显示为文字链，不与「一键领赏」抢焦点
   const nativeBtn = tapAchievements?.isAvailable?.()
     ? h('button', {
       type: 'button',
       class: 'link-btn lb-native-btn',
       dataset: { action: 'open-tap-achievements' },
       onClick: handleOpenTapNative,
-    }, '在 TapTap 查看成就 ›')
+    }, 'TapTap 成就 ›')
     : null;
-  const closeBtn = sealButton('合卷回去', () => v?.close(), {
+  const closeBtn = sealButton('返回', () => v?.close(), {
     kind: 'ghost',
     cls: 'btn--wide',
     dataset: { action: 'close-achievements' },
   });
   const panel = scroll({
-    title: '守夜功绩',
-    sub: '完成功绩，领取兵刃与衣冠',
+    title: '功绩',
     cls: 'scroll--dialog scroll--tall achievements-modal',
     body: h('div', { class: 'ach-body' }, summaryBar, catBar, listBox, nativeBtn),
     footer: [closeBtn],

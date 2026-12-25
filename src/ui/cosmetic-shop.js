@@ -1,4 +1,4 @@
-// 铜钱鬼市商铺（F8：百相衣冠 18 套皮肤 + 锋芒异彩 5 套攻击特效，实时演武预览与铜钱购买穿戴）
+// 鬼市衣冠商铺（极简暗漆版：实时 Canvas 预览 + 衣冠/锋芒两栏）
 import { HERO_IDS, getHeroStarterWeapon } from '../meta/save.js';
 import { applyStagger } from './motion.js';
 import {
@@ -103,9 +103,6 @@ function bakeVfxThumbURL(vfx) {
   return url;
 }
 
-/**
- * 打开鬼市铜钱商铺（支持百相衣冠 18 套皮肤 + 锋芒异彩 5 套攻击特效 + 实时 Canvas 演武预览）
- */
 export function openCosmeticShop(root, {
   save,
   persist,
@@ -134,10 +131,9 @@ export function openCosmeticShop(root, {
           closeModal();
           onOpenStatShop();
         },
-      }, '属性加点')
+      }, '修行加点')
       : null);
 
-  // 唯一实时演武预览 <canvas>（确保 .cosmetic-shop-modal canvas 唯一指向此预览台）
   const previewCanvas = h('canvas', {
     class: 'market-preview__canvas',
     width: 600,
@@ -157,7 +153,6 @@ export function openCosmeticShop(root, {
   const filterBar = h('div', { class: 'market-filters', role: 'radiogroup', 'aria-label': '按角色筛选衣冠' });
   const gridBox = h('div', { class: 'market-grid' });
 
-  // 持久化卡片节点表，确保点击购买后原 targetCard 引用不断开（兼容连点购买+穿戴流水线）
   const skinCardMap = new Map();
   const vfxCardMap = new Map();
 
@@ -205,9 +200,7 @@ export function openCosmeticShop(root, {
   function tickShopPreview(ts) {
     rafId = 0;
     if (closed || !previewCanvas.isConnected) return;
-    if (!document.hidden) {
-      drawPreviewNow(ts);
-    }
+    if (!document.hidden) drawPreviewNow(ts);
     rafId = requestAnimationFrame(tickShopPreview);
   }
 
@@ -223,15 +216,10 @@ export function openCosmeticShop(root, {
     const owned = isCosmeticOwned(save, skin.id);
     const equippedId = getEquippedHeroSkin(save, skin.heroId);
     const isEq = equippedId === skin.id;
-    const isDef = skin.unlock === 'default';
 
     if (owned) {
       if (isEq) {
-        return h('button', {
-          type: 'button',
-          class: 'btn btn--ghost btn--small market-btn',
-          disabled: true,
-        }, '已穿戴');
+        return h('button', { type: 'button', class: 'btn btn--ghost btn--small market-btn', disabled: true }, '已穿戴');
       }
       return h('button', {
         type: 'button',
@@ -245,11 +233,11 @@ export function openCosmeticShop(root, {
             previewSkinId = skin.id;
             persist?.(false);
             onCosmeticChange?.();
-            toast(`已为${heroInfo(skin.heroId).short}换上「${skin.name}」`);
+            toast(`已穿「${skin.name}」`);
             syncAllStates();
           }
         },
-      }, isDef ? '穿戴原装' : '穿戴');
+      }, '穿戴');
     }
 
     if (skin.unlock === 'achievement' || skin.unlock === 'season') {
@@ -257,7 +245,7 @@ export function openCosmeticShop(root, {
         type: 'button',
         class: 'btn btn--ghost btn--small market-btn',
         disabled: true,
-      }, skin.unlock === 'season' ? '守夜令得' : '功绩解锁');
+      }, skin.unlock === 'season' ? '守夜令' : '功绩得');
     }
 
     const canAfford = (save.coins || 0) >= skin.price;
@@ -270,7 +258,7 @@ export function openCosmeticShop(root, {
         e.stopPropagation();
         const res = buyCosmetic(save, skin.id);
         if (!res.ok) {
-          toast(res.reason === 'coins' ? `铜钱不足，还差 ${skin.price - (save.coins || 0)}` : '此衣冠需由守夜功绩解锁');
+          toast(res.reason === 'coins' ? `还差 ${skin.price - (save.coins || 0)} 铜钱` : '需功绩解锁');
           return;
         }
         previewKind = 'skin';
@@ -288,15 +276,10 @@ export function openCosmeticShop(root, {
     const owned = isCosmeticOwned(save, vfx.id);
     const equippedVfx = getEquippedAttackVfx(save);
     const isEq = equippedVfx === vfx.id;
-    const isDef = vfx.id === 'default';
 
     if (owned) {
       if (isEq) {
-        return h('button', {
-          type: 'button',
-          class: 'btn btn--ghost btn--small market-btn',
-          disabled: true,
-        }, '已启用');
+        return h('button', { type: 'button', class: 'btn btn--ghost btn--small market-btn', disabled: true }, '已启用');
       }
       return h('button', {
         type: 'button',
@@ -310,11 +293,11 @@ export function openCosmeticShop(root, {
             previewVfxId = vfx.id;
             persist?.(false);
             onCosmeticChange?.();
-            toast(`已启用锋芒「${vfx.name}」`);
+            toast(`已启用「${vfx.name}」`);
             syncAllStates();
           }
         },
-      }, isDef ? '默认原装' : '装备特效');
+      }, '启用');
     }
 
     const canAfford = (save.coins || 0) >= vfx.price;
@@ -327,14 +310,14 @@ export function openCosmeticShop(root, {
         e.stopPropagation();
         const res = buyCosmetic(save, vfx.id);
         if (!res.ok) {
-          toast(`铜钱不足，还差 ${vfx.price - (save.coins || 0)}`);
+          toast(`还差 ${vfx.price - (save.coins || 0)} 铜钱`);
           return;
         }
         previewKind = 'vfx';
         previewVfxId = vfx.id;
         if (!res.alreadyOwned) {
           persist?.(true);
-          toast(`购入锋芒「${vfx.name}」`);
+          toast(`购入「${vfx.name}」`);
         }
         syncAllStates();
       },
@@ -345,7 +328,7 @@ export function openCosmeticShop(root, {
     let entry = skinCardMap.get(skin.id);
     if (entry) return entry;
     const thumbUrl = bakeSkinThumbURL(skin);
-    const thumbImg = thumbUrl ? h('img', { class: 'cosmetic-card__thumb', src: thumbUrl, width: 48, height: 48, alt: '' }) : null;
+    const thumbImg = thumbUrl ? h('img', { class: 'cosmetic-card__thumb', src: thumbUrl, width: 44, height: 44, alt: '' }) : null;
     if (thumbImg && !thumbCache.has(`skin_thumb:${skin.id}`)) {
       preloadHeroSkinImage(skin.heroId, skin.id).then(() => {
         const nextUrl = bakeSkinThumbURL(skin);
@@ -380,7 +363,6 @@ export function openCosmeticShop(root, {
       h('p', { class: 'cosmetic-card__head' },
         h('b', { class: 'cosmetic-card__name' }, skin.name),
         h('span', { class: 'cosmetic-card__hero' }, heroInfo(skin.heroId).short)),
-      h('p', { class: 'cosmetic-card__sub' }, skin.subtitle),
       statusTag),
     actHolder);
 
@@ -412,12 +394,11 @@ export function openCosmeticShop(root, {
         drawPreviewNow();
       },
     },
-    thumbUrl ? h('img', { class: 'cosmetic-card__thumb', src: thumbUrl, width: 48, height: 48, alt: '' }) : null,
+    thumbUrl ? h('img', { class: 'cosmetic-card__thumb', src: thumbUrl, width: 44, height: 44, alt: '' }) : null,
     h('div', { class: 'cosmetic-card__body' },
       h('p', { class: 'cosmetic-card__head' },
         h('b', { class: 'cosmetic-card__name' }, vfx.name),
         h('span', { class: 'cosmetic-card__hero' }, vfx.subtitle)),
-      h('p', { class: 'cosmetic-card__sub' }, vfx.desc),
       statusTag),
     actHolder);
 
@@ -441,13 +422,13 @@ export function openCosmeticShop(root, {
     clear(previewActBox);
     if (previewKind === 'vfx') {
       const vDef = getAttackVfxDef(previewVfxId);
-      previewTitleEl.textContent = `锋芒 · ${vDef.name}`;
-      previewDescEl.textContent = vDef.desc;
+      previewTitleEl.textContent = vDef.name;
+      previewDescEl.textContent = vDef.subtitle || vDef.desc;
       previewActBox.appendChild(buildVfxActionNode(vDef));
     } else {
       const sDef = getSkinDef(previewSkinId, curHero);
       previewTitleEl.textContent = `${heroInfo(sDef.heroId).short} · ${sDef.name}`;
-      previewDescEl.textContent = sDef.desc;
+      previewDescEl.textContent = sDef.subtitle || sDef.desc;
       previewActBox.appendChild(buildSkinActionNode(sDef));
     }
   }
@@ -456,26 +437,18 @@ export function openCosmeticShop(root, {
     for (const entry of skinCardMap.values()) {
       const { skin, statusTag, actHolder } = entry;
       const owned = isCosmeticOwned(save, skin.id);
-      if (skin.unlock === 'default') {
-        statusTag.textContent = '原装衣冠 · 免费';
-      } else if (skin.unlock === 'achievement') {
-        statusTag.textContent = owned ? `功绩已解 · ${entry.achName}` : `守夜功绩「${entry.achName}」专属`;
-      } else {
-        statusTag.textContent = owned ? '已购入囊中' : `铜钱 ${skin.price}`;
-      }
+      if (skin.unlock === 'default') statusTag.textContent = '原装';
+      else if (skin.unlock === 'achievement') statusTag.textContent = owned ? '已解锁' : `功绩「${entry.achName}」`;
+      else if (skin.unlock === 'season') statusTag.textContent = owned ? '守夜令限定' : '守夜令 30 档';
+      else statusTag.textContent = owned ? '已拥有' : `铜钱 ${skin.price}`;
       clear(actHolder).appendChild(buildSkinActionNode(skin));
     }
 
     for (const entry of vfxCardMap.values()) {
       const { vfx, statusTag, actHolder } = entry;
       const owned = isCosmeticOwned(save, vfx.id);
-      if (vfx.id === 'default') {
-        statusTag.textContent = '原装锋芒 · 免费';
-      } else if (vfx.achievementId) {
-        statusTag.textContent = owned ? '已解锁' : `铜钱 ${vfx.price}（或功绩解锁）`;
-      } else {
-        statusTag.textContent = owned ? '已购入囊中' : `铜钱 ${vfx.price}`;
-      }
+      if (vfx.id === 'default') statusTag.textContent = '原装';
+      else statusTag.textContent = owned ? '已拥有' : `铜钱 ${vfx.price}`;
       clear(actHolder).appendChild(buildVfxActionNode(vfx));
     }
     syncCardSelection();
@@ -483,7 +456,7 @@ export function openCosmeticShop(root, {
 
   function renderTabsAndFilters() {
     clear(tabBar);
-    for (const [id, label] of [['skin', '百相衣冠'], ['vfx', '锋芒异彩']]) {
+    for (const [id, label] of [['skin', '衣冠'], ['vfx', '锋芒']]) {
       tabBar.appendChild(h('button', {
         type: 'button',
         role: 'tab',
@@ -534,13 +507,9 @@ export function openCosmeticShop(root, {
       const list = heroFilter === 'all'
         ? visibleSkins
         : visibleSkins.filter((s) => s.heroId === heroFilter);
-      for (const skin of list) {
-        gridBox.appendChild(ensureSkinCard(skin).card);
-      }
+      for (const skin of list) gridBox.appendChild(ensureSkinCard(skin).card);
     } else {
-      for (const vfx of ATTACK_VFX_LIST) {
-        gridBox.appendChild(ensureVfxCard(vfx).card);
-      }
+      for (const vfx of ATTACK_VFX_LIST) gridBox.appendChild(ensureVfxCard(vfx).card);
     }
     syncCardsInPlace();
     applyStagger(gridBox, '.cosmetic-card', 8);
@@ -564,7 +533,6 @@ export function openCosmeticShop(root, {
     v?.close();
   }
 
-  // 预创建全部卡片并挂载
   for (const s of HERO_SKINS) ensureSkinCard(s);
   for (const fx of ATTACK_VFX_LIST) ensureVfxCard(fx);
   renderCoins();
@@ -573,12 +541,11 @@ export function openCosmeticShop(root, {
   syncPreviewBar();
 
   const panel = scroll({
-    title: '鬼市商铺',
-    sub: '百相重彩衣冠 · 五系破煞锋芒',
+    title: '鬼市',
     cls: 'scroll--dialog scroll--tall cosmetic-shop-modal',
     body: h('div', { class: 'market-body' }, topBar, previewStage, tabBar, filterBar, gridBox),
     footer: [
-      sealButton('合卷回去', () => closeModal(), {
+      sealButton('返回', () => closeModal(), {
         kind: 'ghost',
         dataset: { action: 'close-market' },
       }),

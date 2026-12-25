@@ -1156,7 +1156,7 @@ test('T5-WB-07: 零构建 ESM 静态导入图完整性与 src/{core,sim}/** 纯�
   }
 });
 
-test('T5-WB-08: 6 色民俗木版色板与反现代毛玻璃/渐变/Emoji 静态审计（palette.js + styles.css + index.html）', () => {
+test('T5-WB-08: Stringers 玄漆朱印暖色板与反现代毛玻璃/渐变/Emoji 静态审计（DESIGN.md + palette.js + styles.css + index.html）', () => {
   assert.equal(PAPER, '#EFE6D2');
   assert.equal(PAPER_SHADE, '#E0D2B4');
   assert.equal(INK, '#1C1A17');
@@ -1167,13 +1167,23 @@ test('T5-WB-08: 6 色民俗木版色板与反现代毛玻璃/渐变/Emoji 静态
     assert.ok(r >= g && g >= b, `palette.${k} 不满足暖色阶 R>=G>=B`);
   }
 
-  const allowedHex = new Set(['#efe6d2', '#e0d2b4', '#1c1a17', '#c23b26', '#8e2a1b', '#f0be62']);
-  const allowedRgb = new Set(['239,230,210', '224,210,180', '28,26,23', '194,59,38', '142,42,27', '240,190,98']);
+  const designMd = fs.readFileSync(path.join(REPO_ROOT, 'DESIGN.md'), 'utf8');
+  assert.ok(designMd.includes('style_id: rust-letterbox-dark'), 'DESIGN.md 需声明 rust-letterbox-dark 规范');
+
+  const allowedHex = new Set([
+    '#12100e', '#1c1a17', '#25221e', '#302b25', '#9e9280',
+    '#e0d2b4', '#efe6d2', '#c23b26', '#8e2a1b', '#f0be62',
+  ]);
+  const allowedRgb = new Set([
+    '18,16,14', '28,26,23', '37,34,30', '48,43,37', '158,146,128',
+    '224,210,180', '239,230,210', '194,59,38', '142,42,27', '240,190,98',
+  ]);
 
   const css = fs.readFileSync(path.join(REPO_ROOT, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.equal(/(?:linear|radial|conic)-gradient\s*\(/i.test(css), false, 'styles.css 严禁使用 CSS 渐变');
   assert.equal(/backdrop-filter/i.test(css), false, 'styles.css 严禁使用毛玻璃 backdrop-filter');
   assert.equal(/\p{Extended_Pictographic}/u.test(css), false, 'styles.css 严禁含 Emoji');
+  assert.equal(/tabular-nums/.test(css), true, 'styles.css 需启用等宽数字 tabular-nums');
 
   const cssBody = css.replace(/\.age-badge\s*\{[^}]*\}/g, '');
   for (const m of cssBody.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {

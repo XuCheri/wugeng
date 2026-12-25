@@ -1,26 +1,18 @@
-// 情境新手旁白与更房渐进开放（M1.3）：
-// - 局内 5 个关键时刻弹出不打断的水墨旁白条（3.5 秒淡出，每个仅出现一次，老存档迁移默认已读）
-// - 更房按局数逐步开放：第 1 局聚焦「出门打更」；第 2 局开加点与图鉴；第 3 局开鬼市/功绩/天榜；首通开同守联机
+// 情境新手旁白与更房渐进开放（精炼短句版，零冗余标签）
 import { h } from './dom.js';
 import { COACH_KEYS } from '../meta/save.js';
 
 export const COACH_WHISPERS = {
-  firstLevelUp: '魂火满溢，择一器物随身，三同门可成羁绊。',
-  firstChest: '供盒已落，拾起可敕封满阶神兵开光。',
-  firstUltReady: '更锣气满！点右下角鸣锣清场退祟。',
-  firstEvolve: '神兵已开光！器物大成，威势倍增。',
-  firstElite: '红印精怪现身，留神朱砂预警线，斩之落重赏。',
+  firstLevelUp: '择取器物随身，同门凑齐可启羁绊',
+  firstChest: '拾起供盒，满级兵刃即可敕封开光',
+  firstUltReady: '更锣气满，点右下角鸣锣退祟',
+  firstEvolve: '神兵开光，器物威势大增',
+  firstElite: '精怪现身，留意红线预警',
 };
 
-const WHISPER_SHOW_MS = 3500;
-const WHISPER_FADE_MS = 320;
+const WHISPER_SHOW_MS = 2800;
+const WHISPER_FADE_MS = 240;
 
-/**
- * 查询更房某项功能的渐进开放状态。
- * @param {object} save
- * @param {'shop'|'codex'|'market'|'achievements'|'leaderboard'|'coop'} feature
- * @returns {{ locked: boolean, label: string, toast: string }}
- */
 export function getHubFeatureLock(save, feature) {
   const runs = Math.max(
     Number(save?.stats?.runs) || 0,
@@ -34,7 +26,7 @@ export function getHubFeatureLock(save, feature) {
   if (feature === 'shop' || feature === 'codex' || feature === 'daily') {
     if (runs >= 1 || clears >= 1 || coins > 0) return { locked: false, label: '', toast: '' };
     const name = feature === 'shop' ? '加点' : feature === 'codex' ? '图鉴' : '差事';
-    return { locked: true, label: '1夜开', toast: `先出门守过 1 夜，即刻开放「${name}」` };
+    return { locked: true, label: '1夜开', toast: `守过 1 夜开放「${name}」` };
   }
 
   if (feature === 'market' || feature === 'achievements' || feature === 'leaderboard') {
@@ -49,7 +41,7 @@ export function getHubFeatureLock(save, feature) {
   if (feature === 'coop') {
     const nightCleared = Number.isFinite(Number(save?.nightCleared)) ? Number(save.nightCleared) : -1;
     if (clears >= 1 || nightCleared >= 0) return { locked: false, label: '', toast: '' };
-    return { locked: true, label: '首通开', toast: '守到鸡鸣天亮一次，即刻开放「同守」' };
+    return { locked: true, label: '首通开', toast: '通关一次开放「同守」' };
   }
 
   return { locked: false, label: '', toast: '' };
@@ -93,9 +85,7 @@ export function createCoach(root, { save, persist = () => {} } = {}) {
       'aria-live': 'polite',
       dataset: { coachKey: key },
     },
-    h('i', { class: 'stamp stamp--xs' }, '点'),
     h('div', { class: 'coach-whisper__body' },
-      h('span', { class: 'coach-whisper__tag' }, '老更夫提点'),
       h('p', { class: 'coach-whisper__text' }, text)));
     root.appendChild(el);
     fadeTimer = setTimeout(() => {
